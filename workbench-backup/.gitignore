@@ -1,0 +1,15 @@
+# Exclude generated files and analytical data by default.
+*
+
+# Permit directories and source code.
+!*/
+!.gitignore
+!*.R
+!*.Rmd
+!*.py
+!*.sql
+!*.qmd
+!*.md
+!*.sh
+!*.Rproj
+!renv.lock

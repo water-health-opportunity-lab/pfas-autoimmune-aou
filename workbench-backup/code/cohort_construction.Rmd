@@ -1,0 +1,5945 @@
+
+---
+title: "PFAS and Autoimmune Disease: All of Us Cohort Analysis"
+date: "2026-10-26"
+output:
+  html_document:
+    toc: true
+    toc_depth: 3
+    toc_float: true
+    number_sections: true
+  pdf_document:
+    toc: true
+    toc_depth: 3
+    number_sections: true
+---
+
+# Study Overview and Analytical Setup
+
+This notebook documents preliminary cohort construction and feasibility analyses for an All of Us case-cohort study of per- and polyfluoroalkyl substances (PFAS) and autoimmune disease. It describes EHR-based outcome ascertainment, biospecimen and existing proteomics availability, geographic coverage, and preliminary ZIP3-level drinking-water PFAS indicators. 
+
+These analyses characterize the eligible study population, evaluate biospecimen and proteomics availability, and develop a preliminary participant-level sampling strategy for the proposed X01 study. The sampling allocations and participant selections are intended to establish feasibility and may be refined following X01 review, in consultation with the All of Us Research Program, before final biospecimen selection and assay implementation.
+
+## Data environment
+
+The analyses query the All of Us Research Program Curated Data Repository (CDR) through BigQuery. Results reflect the CDR and linked data available in the active Researcher Workbench environment. Counts should be interpreted as dataset-specific feasibility estimates.
+
+```{r, warning=FALSE, message=FALSE}
+
+#packages
+library(bigrquery)
+library(DBI)
+library(dplyr)
+library(tibble)
+library(readr)
+
+#AoU CDR location
+cdr <- Sys.getenv("WORKSPACE_CDR")
+
+cdr_parts <- strsplit(cdr, ".", fixed = TRUE)[[1]]
+
+cdr_project <- cdr_parts[1]
+cdr_dataset <- cdr_parts[2]
+
+#connect to BigQuery
+con <- dbConnect(
+  bigquery(),
+  project = cdr_project,
+  dataset = cdr_dataset,
+  billing = Sys.getenv("GOOGLE_CLOUD_PROJECT")
+)
+
+#sanity check
+dbGetQuery(con, "SELECT 1 AS connection_test")
+
+```
+
+# Source Population and Autoimmune Disease Phenotypes
+
+## All of Us population and observation history
+
+The following queries summarize the CDR population, availability of diagnosis records, and the span between the first and last recorded observation-period dates. The observation-period span is a descriptive measure of recorded history, not proof of uninterrupted EHR capture.
+
+```{r source-population}
+
+#source population
+
+query <- sprintf("
+SELECT
+  (SELECT COUNT(DISTINCT person_id)
+   FROM `%s.person`) AS total_participants,
+
+  (SELECT COUNT(DISTINCT person_id)
+   FROM `%s.condition_occurrence`) AS participants_with_diagnoses,
+
+  (SELECT COUNT(DISTINCT person_id)
+   FROM `%s.observation_period`) AS participants_with_observation_periods
+", cdr, cdr, cdr)
+
+population_counts <- dbGetQuery(con, query)
+
+print(population_counts)
+
+```
+
+```{r observation-periods}
+
+#observation period characteristics
+
+query <- sprintf("
+WITH observation AS (
+  SELECT
+    person_id,
+    MIN(observation_period_start_date) AS first_observed,
+    MAX(observation_period_end_date) AS last_observed
+  FROM `%s.observation_period`
+  GROUP BY person_id
+)
+
+SELECT
+  COUNT(*) AS participants,
+
+  ROUND(
+    AVG(DATE_DIFF(last_observed, first_observed, DAY) / 365.25),
+    2
+  ) AS mean_years,
+
+  ROUND(
+    APPROX_QUANTILES(
+      DATE_DIFF(last_observed, first_observed, DAY) / 365.25,
+      100
+    )[OFFSET(50)],
+    2
+  ) AS median_years,
+
+  COUNTIF(
+    DATE_DIFF(last_observed, first_observed, DAY) >= 365
+  ) AS at_least_1_year,
+
+  COUNTIF(
+    DATE_DIFF(last_observed, first_observed, DAY) >= 1095
+  ) AS at_least_3_years,
+
+  COUNTIF(
+    DATE_DIFF(last_observed, first_observed, DAY) >= 1826
+  ) AS at_least_5_years
+
+FROM observation
+", cdr)
+
+followup_summary <- dbGetQuery(con, query)
+
+print(followup_summary)
+
+```
+
+## Outcomes of interest and ICD-10-CM phenotype review
+
+The study evaluates 19 primary autoimmune outcome groups. Crohn's disease and ulcerative colitis (UC) are evaluated separately during code review and combined into the inflammatory bowel disease (IBD) group for the primary X01 outcome classification. The following queries inspect candidate ICD-10-CM concepts and document inclusion and exclusion decisions before constructing the phenotype lookup.
+
+```{r disease-list}
+
+#diseases of interest 
+
+diseases <- c(
+  "Addison's disease",
+  "Ankylosing spondylitis",
+  "Celiac disease",
+  "Type 1 diabetes mellitus",
+  "Graves' disease",
+  "Hashimoto's thyroiditis",
+  "Inflammatory bowel disease",
+  "Multiple sclerosis",
+  "Myasthenia gravis",
+  "Pernicious anemia",
+  "Polymyalgia rheumatica",
+  "Primary biliary cholangitis",
+  "Psoriasis",
+  "Rheumatoid arthritis",
+  "Sjögren's syndrome",
+  "Systemic lupus erythematosus",
+  "Systemic sclerosis",
+  "Vasculitis",
+  "Vitiligo"
+)
+
+length(diseases)
+
+```
+
+```{r icd-coverage}
+
+#ICD code coverage 
+
+query <- sprintf("
+SELECT
+  COALESCE(
+    c.vocabulary_id,
+    'Unmapped'
+  ) AS source_vocabulary,
+
+  COUNT(*) AS diagnosis_records,
+
+  COUNT(DISTINCT co.person_id) AS participants
+
+FROM `%s.condition_occurrence` co
+
+LEFT JOIN `%s.concept` c
+  ON co.condition_source_concept_id = c.concept_id
+
+GROUP BY source_vocabulary
+ORDER BY diagnosis_records DESC
+", cdr, cdr)
+
+icd_coverage <- dbGetQuery(con, query)
+
+print(icd_coverage)
+
+```
+
+```{r}
+
+#inspect ICD10 concepts for selected diseases
+
+query <- sprintf("
+SELECT
+  concept_id,
+  concept_code,
+  concept_name,
+  concept_class_id,
+  standard_concept,
+  invalid_reason
+FROM `%s.concept`
+WHERE vocabulary_id = 'ICD10CM'
+  AND (
+    LOWER(concept_name) LIKE '%%rheumatoid arthritis%%'
+    OR LOWER(concept_name) LIKE '%%systemic lupus erythematosus%%'
+    OR LOWER(concept_name) LIKE '%%myasthenia gravis%%'
+  )
+ORDER BY concept_code
+", cdr)
+
+icd_candidates <- DBI::dbGetQuery(con, query)
+
+cat('ICD-10-CM candidate codes:', nrow(icd_candidates), '\n')
+
+print(icd_candidates, n = Inf)
+
+```
+
+```{r}
+
+#inspect ICD10 code families
+
+icd_family_summary <- icd_candidates %>%
+  mutate(
+    icd_family = substr(concept_code, 1, 3)
+  ) %>%
+  group_by(icd_family) %>%
+  summarise(
+    n_codes = n(),
+    example = first(concept_name),
+    .groups = "drop"
+  ) %>%
+  arrange(icd_family)
+
+print(
+  tibble::as_tibble(icd_family_summary),
+  n = Inf,
+  width = Inf
+)
+
+```
+
+```{r}
+
+#RA
+#inspect M6 & M32
+
+#parent & shorter codes 
+
+icd_review <- icd_candidates %>%
+  filter(substr(concept_code, 1, 3) %in% c("M06", "M32")) %>%
+  filter(
+    concept_class_id != "5-char billing code" &
+    concept_class_id != "6-char billing code"
+  ) %>%
+  select(
+    concept_code,
+    concept_name,
+    concept_class_id
+  ) %>%
+  arrange(concept_code)
+
+print(
+  tibble::as_tibble(icd_review),
+  n = Inf,
+  width = Inf
+)
+
+```
+
+```{r}
+
+#M5 + M6
+
+ra_categories <- icd_candidates %>%
+  filter(
+    substr(concept_code, 1, 3) %in% c("M05", "M06")
+  ) %>%
+  filter(
+    nchar(concept_code) <= 5
+  ) %>%
+  select(
+    concept_code,
+    concept_name,
+    concept_class_id
+  ) %>%
+  arrange(concept_code)
+
+print(
+  tibble::as_tibble(ra_categories),
+  n = Inf,
+  width = Inf
+)
+
+```
+
+RA: Codes identifying seropositive and other adult rheumatoid arthritis were 
+included to capture disease across anatomical sites and clinical presentations. 
+Juvenile arthritis and nonspecific inflammatory arthropathies were excluded 
+to improve phenotype specificity.
+
+```{r}
+
+#IBD - UC + Crohn's
+
+#ICD10 review
+
+query <- sprintf("
+SELECT
+  concept_code,
+  concept_name,
+  concept_class_id,
+  invalid_reason
+FROM `%s.concept`
+WHERE vocabulary_id = 'ICD10CM'
+  AND (
+    concept_code = 'K50'
+    OR STARTS_WITH(concept_code, 'K50.')
+    OR concept_code = 'K51'
+    OR STARTS_WITH(concept_code, 'K51.')
+  )
+ORDER BY concept_code
+", cdr)
+
+ibd_candidates <- DBI::dbGetQuery(con, query)
+
+ibd_categories <- ibd_candidates %>%
+  filter(nchar(concept_code) <= 5) %>%
+  select(
+    concept_code,
+    concept_name,
+    concept_class_id
+  )
+
+print(
+  tibble::as_tibble(ibd_categories),
+  n = Inf,
+  width = Inf
+)
+
+```
+
+UC: Codes identifying UC across anatomical distributions and complication 
+categories were included. Inflammatory polyps alone were excluded because they 
+do not independently establish an active or historical diagnosis of UC.
+
+Crohn's: Codes identifying Crohn's disease across GI locations and complication 
+categories were included to capture the full spectrum of disease presentations. 
+Other inflammatory intestinal disorders were excluded to maintain 
+diagnostic specificity.
+
+```{r}
+
+#celiac
+
+query <- sprintf("
+SELECT
+  concept_code,
+  concept_name,
+  concept_class_id,
+  invalid_reason
+FROM `%s.concept`
+WHERE vocabulary_id = 'ICD10CM'
+  AND (
+    concept_code = 'K90.0'
+    OR STARTS_WITH(concept_code, 'K90.0')
+    OR LOWER(concept_name) LIKE '%%celiac%%'
+    OR LOWER(concept_name) LIKE '%%coeliac%%'
+  )
+ORDER BY concept_code
+", cdr)
+
+celiac_candidates <- DBI::dbGetQuery(con, query)
+
+print(
+  tibble::as_tibble(celiac_candidates),
+  n = Inf,
+  width = Inf
+)
+
+```
+
+Celiac: The disease-specific code K90.0 was included because it directly 
+IDs celiac disease. Other intestinal malabsorption disorders were excluded 
+because they do not establish gluten-mediated autoimmune enteropathy.
+
+```{r}
+
+#MS
+
+query <- sprintf("
+SELECT
+  concept_code,
+  concept_name,
+  concept_class_id,
+  invalid_reason
+FROM `%s.concept`
+WHERE vocabulary_id = 'ICD10CM'
+  AND (
+    concept_code = 'G35'
+    OR STARTS_WITH(concept_code, 'G35.')
+    OR LOWER(concept_name) LIKE '%%multiple sclerosis%%'
+  )
+ORDER BY concept_code
+", cdr)
+
+ms_candidates <- DBI::dbGetQuery(con, query)
+
+print(
+  tibble::as_tibble(ms_candidates),
+  n = Inf,
+  width = Inf
+)
+
+```
+
+MS: The disease-specific code G35 was included because it identifies MS. 
+Other demyelinating disorders were excluded because they represent distinct 
+clinical entities.
+
+```{r}
+
+#vitiligo
+
+query <- sprintf("
+SELECT
+  concept_code,
+  concept_name,
+  concept_class_id,
+  invalid_reason
+FROM `%s.concept`
+WHERE vocabulary_id = 'ICD10CM'
+  AND (
+    concept_code = 'L80'
+    OR STARTS_WITH(concept_code, 'L80.')
+    OR LOWER(concept_name) LIKE '%%vitiligo%%'
+  )
+ORDER BY concept_code
+", cdr)
+
+vitiligo_candidates <- DBI::dbGetQuery(con, query)
+
+print(
+  tibble::as_tibble(vitiligo_candidates),
+  n = Inf,
+  width = Inf
+)
+
+```
+
+Vitiligo: Codes IDing generalized or unspecified vitiligo and vitiligo involving 
+the eyelid were included to capture disease across anatomical locations. 
+Other disorders of pigmentation were excluded because they do not specifically 
+ID vitiligo.
+
+```{r}
+
+#psoriasis
+
+query <- sprintf("
+SELECT
+  concept_code,
+  concept_name,
+  concept_class_id,
+  invalid_reason
+FROM `%s.concept`
+WHERE vocabulary_id = 'ICD10CM'
+  AND (
+    STARTS_WITH(concept_code, 'L40')
+    OR STARTS_WITH(concept_code, 'M07')
+    OR LOWER(concept_name) LIKE '%%psoriasis%%'
+    OR LOWER(concept_name) LIKE '%%psoriatic%%'
+  )
+ORDER BY concept_code
+", cdr)
+
+psoriasis_candidates <- DBI::dbGetQuery(con, query)
+
+print(
+  tibble::as_tibble(psoriasis_candidates),
+  n = Inf,
+  width = Inf
+)
+
+```
+
+Psoriasis: Codes IDing psoriasis across clinical subtypes, including psoriatic 
+arthropathy, were included to capture heterogeneous disease manifestations. 
+Other papulosquamous and inflammatory skin disorders were excluded because they 
+do not specifically establish psoriasis.
+
+```{r}
+
+#Sjögrens
+
+query <- sprintf("
+SELECT
+  concept_code,
+  concept_name,
+  concept_class_id,
+  invalid_reason
+FROM `%s.concept`
+WHERE vocabulary_id = 'ICD10CM'
+  AND (
+    concept_code = 'M35.0'
+    OR STARTS_WITH(concept_code, 'M35.0')
+    OR LOWER(concept_name) LIKE '%%sjogren%%'
+    OR LOWER(concept_name) LIKE '%%sjögren%%'
+    OR LOWER(concept_name) LIKE '%%sicca syndrome%%'
+  )
+ORDER BY concept_code
+", cdr)
+
+sjogren_candidates <- DBI::dbGetQuery(con, query)
+
+print(
+  tibble::as_tibble(sjogren_candidates),
+  n = Inf,
+  width = Inf
+)
+
+```
+
+Sjögren's: The M35.0 code family was included because it identifies Sjögren's 
+syndrome with and without systemic manifestations. Nonspecific sicca symptoms 
+were excluded because dry eyes and dry mouth can occur independently of 
+autoimmune Sjögren's syndrome.
+
+```{r}
+
+#systemic sclerosis
+
+query <- sprintf("
+SELECT
+  concept_code,
+  concept_name,
+  concept_class_id,
+  invalid_reason
+FROM `%s.concept`
+WHERE vocabulary_id = 'ICD10CM'
+  AND (
+    STARTS_WITH(concept_code, 'M34')
+    OR STARTS_WITH(concept_code, 'L94')
+    OR LOWER(concept_name) LIKE '%%systemic sclerosis%%'
+    OR LOWER(concept_name) LIKE '%%scleroderma%%'
+  )
+ORDER BY concept_code
+", cdr)
+
+systemic_sclerosis_candidates <- DBI::dbGetQuery(con, query)
+
+print(
+  tibble::as_tibble(systemic_sclerosis_candidates),
+  n = Inf,
+  width = Inf
+)
+
+```
+
+Systemic sclerosis: Codes IDing systemic sclerosis, including diffuse, limited, 
+and other specified forms, were included. Drug-induced and localized scleroderma 
+were excluded because they are etiologically or clinically distinct from 
+systemic sclerosis.
+
+```{r}
+
+#ankylosing spondylitis
+
+query <- sprintf("
+SELECT
+  concept_code,
+  concept_name,
+  concept_class_id,
+  invalid_reason
+FROM `%s.concept`
+WHERE vocabulary_id = 'ICD10CM'
+  AND (
+    STARTS_WITH(concept_code, 'M45')
+    OR STARTS_WITH(concept_code, 'M46')
+    OR LOWER(concept_name) LIKE '%%ankylosing spondylitis%%'
+    OR LOWER(concept_name) LIKE '%%axial spondyloarthritis%%'
+  )
+ORDER BY concept_code
+", cdr)
+
+ankylosing_spondylitis_candidates <- DBI::dbGetQuery(con, query)
+
+print(
+  tibble::as_tibble(ankylosing_spondylitis_candidates),
+  n = Inf,
+  width = Inf
+)
+
+```
+
+Ankylosing spondylitis: Codes IDing ankylosing spondylitis across spinal regions 
+were included. Nonradiographic axial spondyloarthritis, juvenile ankylosing 
+spondylitis, and other inflammatory spondylopathies were excluded to preserve 
+the intended ankylosing spondylitis phenotype.
+
+```{r}
+
+#polymyalgia rheumatica
+
+query <- sprintf("
+SELECT
+  concept_code,
+  concept_name,
+  concept_class_id,
+  invalid_reason
+FROM `%s.concept`
+WHERE vocabulary_id = 'ICD10CM'
+  AND (
+    STARTS_WITH(concept_code, 'M35.3')
+    OR STARTS_WITH(concept_code, 'M31.5')
+    OR STARTS_WITH(concept_code, 'M31.6')
+    OR LOWER(concept_name) LIKE '%%polymyalgia rheumatica%%'
+  )
+ORDER BY concept_code
+", cdr)
+
+pmr_candidates <- DBI::dbGetQuery(con, query)
+
+print(
+  tibble::as_tibble(pmr_candidates),
+  n = Inf,
+  width = Inf
+)
+
+```
+
+Polymyalgia rheumatica: Codes IDing polymyalgia rheumatica alone or in 
+conjunction with giant cell arteritis were included. Giant cell arteritis 
+without documented polymyalgia rheumatica was excluded because it does not 
+independently establish the PMR phenotype.
+
+```{r}
+
+#primary biliary cholangitis
+
+query <- sprintf("
+SELECT
+  concept_code,
+  concept_name,
+  concept_class_id,
+  invalid_reason
+FROM `%s.concept`
+WHERE vocabulary_id = 'ICD10CM'
+  AND (
+    STARTS_WITH(concept_code, 'K74')
+    OR STARTS_WITH(concept_code, 'K83.0')
+    OR LOWER(concept_name) LIKE '%%primary biliary%%'
+    OR LOWER(concept_name) LIKE '%%biliary cirrhosis%%'
+    OR LOWER(concept_name) LIKE '%%sclerosing cholangitis%%'
+  )
+ORDER BY concept_code
+", cdr)
+
+pbc_candidates <- DBI::dbGetQuery(con, query)
+
+print(
+  tibble::as_tibble(pbc_candidates),
+  n = Inf,
+  width = Inf
+)
+
+```
+
+Primary biliary cholangitis: The disease-specific code K74.3 was included 
+because it IDs primary biliary cholangitis. Secondary or unspecified biliary 
+cirrhosis and primary sclerosing cholangitis were excluded because they 
+represent distinct hepatobiliary conditions.
+
+```{r}
+
+#pernicious anemia
+
+query <- sprintf("
+SELECT
+  concept_code,
+  concept_name,
+  concept_class_id,
+  invalid_reason
+FROM `%s.concept`
+WHERE vocabulary_id = 'ICD10CM'
+  AND (
+    STARTS_WITH(concept_code, 'D51')
+    OR LOWER(concept_name) LIKE '%%pernicious anemia%%'
+    OR LOWER(concept_name) LIKE '%%pernicious anaemia%%'
+    OR LOWER(concept_name) LIKE '%%intrinsic factor%%'
+    OR LOWER(concept_name) LIKE '%%autoimmune gastritis%%'
+  )
+ORDER BY concept_code
+", cdr)
+
+pernicious_anemia_candidates <- DBI::dbGetQuery(con, query)
+
+print(
+  tibble::as_tibble(pernicious_anemia_candidates),
+  n = Inf,
+  width = Inf
+)
+
+```
+
+Pernicious anemia: The code IDing vitamin B12 deficiency anemia due to 
+intrinsic factor deficiency was included as the most specific ICD10 proxy for 
+pernicious anemia. Dietary, hereditary, and unspecified causes of vitamin B12 
+deficiency anemia were excluded because they do not establish the underlying 
+autoimmune mechanism.
+
+```{r}
+
+#addisons
+
+query <- sprintf("
+SELECT
+  concept_code,
+  concept_name,
+  concept_class_id,
+  invalid_reason
+FROM `%s.concept`
+WHERE vocabulary_id = 'ICD10CM'
+  AND (
+    STARTS_WITH(concept_code, 'E27')
+    OR LOWER(concept_name) LIKE '%%addison%%'
+    OR LOWER(concept_name) LIKE '%%adrenal insufficiency%%'
+    OR LOWER(concept_name) LIKE '%%adrenal crisis%%'
+    OR LOWER(concept_name) LIKE '%%adrenocortical insufficiency%%'
+  )
+ORDER BY concept_code
+", cdr)
+
+addisons_candidates <- DBI::dbGetQuery(con, query)
+
+print(
+  tibble::as_tibble(addisons_candidates),
+  n = Inf,
+  width = Inf
+)
+
+```
+
+Addisons: Codes IDing primary adrenocortical insufficiency and Addisonian crisis 
+were included to capture chronic disease and acute presentations. Drug-induced, 
+secondary, and unspecified adrenal insufficiency were excluded to reduce 
+misclassification, although the included codes do not independently confirm 
+autoimmune adrenalitis.
+
+```{r}
+
+#T1DM
+
+query <- sprintf("
+SELECT
+  concept_code,
+  concept_name,
+  concept_class_id,
+  invalid_reason
+FROM `%s.concept`
+WHERE vocabulary_id = 'ICD10CM'
+  AND (
+    STARTS_WITH(concept_code, 'E10')
+    OR LOWER(concept_name) LIKE '%%type 1 diabetes%%'
+    OR LOWER(concept_name) LIKE '%%type i diabetes%%'
+    OR LOWER(concept_name) LIKE '%%diabetes mellitus type 1%%'
+  )
+ORDER BY concept_code
+", cdr)
+
+t1dm_candidates <- DBI::dbGetQuery(con, query)
+
+print(
+  tibble::as_tibble(t1dm_candidates),
+  n = Inf,
+  width = Inf
+)
+
+```
+
+T1DM: Codes IDing clinically manifest type 1 diabetes mellitus, with or without 
+complications, were included. Presymptomatic type 1 diabetes codes were excluded 
+from the clinical-onset phenotype, while pregnancy-specific codes were reserved 
+as supplementary evidence of pre-existing disease.
+
+```{r}
+
+#Graves
+
+query <- sprintf("
+SELECT
+  concept_code,
+  concept_name,
+  concept_class_id,
+  invalid_reason
+FROM `%s.concept`
+WHERE vocabulary_id = 'ICD10CM'
+  AND (
+    STARTS_WITH(concept_code, 'E05')
+    OR STARTS_WITH(concept_code, 'H06')
+    OR LOWER(concept_name) LIKE '%%graves%%'
+    OR LOWER(concept_name) LIKE '%%basedow%%'
+    OR LOWER(concept_name) LIKE '%%thyroid eye disease%%'
+    OR LOWER(concept_name) LIKE '%%thyroid-associated ophthalmopathy%%'
+    OR LOWER(concept_name) LIKE '%%endocrine exophthalmos%%'
+  )
+ORDER BY concept_code
+", cdr)
+
+graves_candidates <- DBI::dbGetQuery(con, query)
+
+print(
+  tibble::as_tibble(graves_candidates),
+  n = Inf,
+  width = Inf
+)
+
+```
+
+Graves: Codes IDing thyrotoxicosis with diffuse goiter, with or without 
+thyrotoxic crisis, were included as the most specific ICD10 proxy for Graves' 
+disease. Toxic nodular goiter, factitious thyrotoxicosis, and unspecified 
+hyperthyroidism were excluded because they do not specifically establish 
+Graves' disease.
+
+```{r}
+
+#Hashimoto's
+
+query <- sprintf("
+SELECT
+  concept_code,
+  concept_name,
+  concept_class_id,
+  invalid_reason
+FROM `%s.concept`
+WHERE vocabulary_id = 'ICD10CM'
+  AND (
+    STARTS_WITH(concept_code, 'E06')
+    OR LOWER(concept_name) LIKE '%%hashimoto%%'
+    OR LOWER(concept_name) LIKE '%%autoimmune thyroiditis%%'
+    OR LOWER(concept_name) LIKE '%%chronic lymphocytic thyroiditis%%'
+  )
+ORDER BY concept_code
+", cdr)
+
+hashimotos_candidates <- DBI::dbGetQuery(con, query)
+
+print(
+  tibble::as_tibble(hashimotos_candidates),
+  n = Inf,
+  width = Inf
+)
+
+```
+
+Hashimoto's: The code IDing autoimmune thyroiditis was included because it 
+directly represents the autoimmune thyroid disorder of interest. Other forms of 
+thyroiditis and unspecified hypothyroidism were excluded because they do not 
+independently establish Hashimoto's thyroiditis.
+
+```{r}
+
+#vasculitis
+
+query <- sprintf("
+SELECT
+  concept_code,
+  concept_name,
+  concept_class_id,
+  invalid_reason
+FROM `%s.concept`
+WHERE vocabulary_id = 'ICD10CM'
+  AND (
+    STARTS_WITH(concept_code, 'M30')
+    OR STARTS_WITH(concept_code, 'M31')
+    OR LOWER(concept_name) LIKE '%%vasculitis%%'
+    OR LOWER(concept_name) LIKE '%%arteritis%%'
+    OR LOWER(concept_name) LIKE '%%granulomatosis with polyangiitis%%'
+    OR LOWER(concept_name) LIKE '%%microscopic polyangiitis%%'
+    OR LOWER(concept_name) LIKE '%%takayasu%%'
+    OR LOWER(concept_name) LIKE '%%behcet%%'
+  )
+ORDER BY concept_code
+", cdr)
+
+vasculitis_candidates <- DBI::dbGetQuery(con, query)
+
+print(
+  tibble::as_tibble(vasculitis_candidates),
+  n = Inf,
+  width = Inf
+)
+
+```
+
+Vasculitis: Codes IDing selected systemic vasculitides, including polyarteritis 
+nodosa, ANCA-associated vasculitis, giant cell arteritis, Takayasu arteritis, 
+and Behçet's disease, were included. Skin-limited, secondary, infectious, and 
+nonspecific vasculitic conditions were excluded to prioritize systemic disease 
+specificity. Behçet's disease was retained provisionally for sensitivity analysis.
+
+```{r}
+
+#provisional ICD-10 phenotype definitions
+
+icd10_definitions <- data.frame(
+  disease = c(
+    rep("Rheumatoid arthritis", 12),
+    rep("Systemic lupus erythematosus", 3),
+    rep("Myasthenia gravis", 2),
+    rep("Crohn's disease", 4),
+    rep("Ulcerative colitis", 6),
+    "Celiac disease",
+    "Multiple sclerosis",
+    rep("Vitiligo", 2),
+    rep("Psoriasis", 8),
+    "Sjögren's syndrome",
+    rep("Systemic sclerosis", 4),
+    rep("Ankylosing spondylitis", 10),
+    rep("Polymyalgia rheumatica", 2),
+    "Primary biliary cholangitis",
+    "Pernicious anemia",
+    rep("Addison's disease", 2),
+    rep("Type 1 diabetes mellitus", 9),
+    "Graves' disease",
+    "Hashimoto's thyroiditis",
+    rep("Vasculitis", 9)
+    
+  ),
+
+  icd10_prefix = c(
+    #RA
+    paste0("M05.", 1:9),
+    "M06.0", "M06.8", "M06.9",
+
+    #SLE
+    "M32.1", "M32.8", "M32.9",
+
+    #MG
+    "G70.00", "G70.01",
+
+    #Crohn's
+    "K50.0", "K50.1", "K50.8", "K50.9",
+
+    #UC
+    "K51.0", "K51.2", "K51.3",
+    "K51.5", "K51.8", "K51.9",
+
+    #Celiac
+    "K90.0",
+    
+    #MS
+    "G35",
+    
+    #vitiligo
+    "L80", "H02.73",
+    
+    #psoriasis
+    "L40.0", "L40.1", "L40.2", "L40.3",
+    "L40.4", "L40.5", "L40.8", "L40.9",
+    
+    #Sjögren's syndrome
+    "M35.0",
+    
+    #systemic sclerosis
+    "M34.0", "M34.1", "M34.8", "M34.9",
+    
+    #ankylosing spondylitis
+    paste0("M45.", 0:9),
+    
+    #polymyalgia rheumatica
+    "M35.3", "M31.5",
+    
+    #primary biliary cholangitis
+    "K74.3",
+    
+    #pernicious anemia
+    "D51.0",
+    
+    #Addison's
+    "E27.1", "E27.2",
+    
+    #T1DM
+    "E10.0", "E10.1", "E10.2", "E10.3",
+    "E10.4", "E10.5", "E10.6", "E10.8",
+    "E10.9",
+    
+    #Graves
+    "E05.0",
+    
+    #Hashimoto's 
+    "E06.3",
+    
+    #vasculitis
+    "M30.0", "M30.1", "M31.3", "M31.4", "M31.5", 
+    "M31.6", "M31.7", "I77.82", "M35.2"
+    
+  ),
+
+  stringsAsFactors = FALSE
+)
+
+#assign primary X01 outcome groups
+icd10_definitions$x01_group <- ifelse(
+  icd10_definitions$disease %in%
+    c("Crohn's disease", "Ulcerative colitis"),
+  "Inflammatory bowel disease",
+  icd10_definitions$disease
+)
+
+print(icd10_definitions, row.names = FALSE)
+
+#sanity check
+cat(
+  "Disease-specific phenotypes:",
+  length(unique(icd10_definitions$disease)), "\n"
+)
+
+cat(
+  "X01 outcome groups:",
+  length(unique(icd10_definitions$x01_group)), "\n"
+)
+
+cat(
+  "ICD-10-CM inclusion rules:",
+  nrow(icd10_definitions), "\n"
+)
+
+```
+
+## Preliminary autoimmune case ascertainment
+
+Preliminary confirmed phenotypes require qualifying diagnosis records on at least two distinct dates separated by at least 30 days. These counts precede biospecimen, baseline-history, and serum-to-diagnosis timing restrictions. Disease-specific counts can overlap because a participant may meet more than one phenotype definition.
+
+```{r}
+
+#preliminary case counts 
+
+stopifnot(
+  all(c("disease", "icd10_prefix") %in%
+        names(icd10_definitions))
+)
+
+rules <- icd10_definitions %>%
+  distinct(disease, icd10_prefix) %>%
+  mutate(
+    disease = as.character(disease),
+    icd10_prefix = as.character(icd10_prefix)
+  )
+
+#sanity check
+print(tibble::as_tibble(rules), n = Inf)
+
+#construct SQL phenotype lookup
+#BigQuery SQL values
+sql_quote <- function(x) {
+  as.character(DBI::dbQuoteString(con, x))
+}
+
+#build SQL lookup from ICD-10 definitions
+rules_sql <- paste(
+  sprintf(
+    "SELECT %s AS disease, %s AS icd10_prefix",
+    sql_quote(rules$disease),
+    sql_quote(rules$icd10_prefix)
+  ),
+  collapse = "\nUNION ALL\n"
+)
+
+
+#query condition_occurrence for qualifying Dxs
+
+query <- sprintf("
+WITH phenotype_rules AS (
+  %s
+),
+
+matched_diagnoses AS (
+  SELECT DISTINCT
+    co.person_id,
+    r.disease,
+    co.condition_start_date AS diagnosis_date
+
+  FROM `%s.condition_occurrence` co
+
+  JOIN `%s.concept` c
+    ON co.condition_source_concept_id = c.concept_id
+
+  JOIN phenotype_rules r
+    ON STARTS_WITH(
+      c.concept_code,
+      r.icd10_prefix
+    )
+
+  WHERE c.vocabulary_id = 'ICD10CM'
+    AND c.invalid_reason IS NULL
+    AND co.condition_start_date IS NOT NULL
+),
+
+person_summary AS (
+  SELECT
+    person_id,
+    disease,
+
+    COUNT(DISTINCT diagnosis_date)
+      AS n_distinct_dates,
+
+    DATE_DIFF(
+      MAX(diagnosis_date),
+      MIN(diagnosis_date),
+      DAY
+    ) AS diagnosis_span_days
+
+  FROM matched_diagnoses
+
+  GROUP BY
+    person_id,
+    disease
+)
+
+SELECT
+  disease,
+
+  COUNT(*) AS n_one_diagnosis,
+
+  COUNTIF(
+    n_distinct_dates >= 2
+  ) AS n_two_dates,
+
+  COUNTIF(
+    n_distinct_dates >= 2
+    AND diagnosis_span_days >= 30
+  ) AS n_confirmed_30d
+
+FROM person_summary
+
+GROUP BY disease
+
+ORDER BY n_confirmed_30d DESC
+", rules_sql, cdr, cdr)
+
+
+#BigQuery
+
+case_counts <- DBI::dbGetQuery(con, query)
+
+
+#display case counts 
+
+case_counts <- tibble::as_tibble(case_counts)
+
+print(
+  case_counts,
+  n = Inf,
+  width = Inf
+)
+
+cat("\nNumber of diseases identified:",
+    nrow(case_counts), "\n")
+
+cat("\nTotal disease-specific confirmed case counts:",
+    sum(case_counts$n_confirmed_30d), "\n")
+
+#Note: This sum is NOT the number of unique participants w/autoimmune disease 
+#because participants can meet the criteria for more than one disease.
+
+```
+
+```{r}
+
+#unique autoimmune cases, IBD overlap, and multimorbidity
+
+query_overlap <- sprintf("
+WITH phenotype_rules AS (
+  %s
+),
+
+matched_diagnoses AS (
+  SELECT DISTINCT
+    co.person_id,
+    r.disease,
+    co.condition_start_date AS diagnosis_date
+
+  FROM `%s.condition_occurrence` co
+
+  JOIN `%s.concept` c
+    ON co.condition_source_concept_id = c.concept_id
+
+  JOIN phenotype_rules r
+    ON STARTS_WITH(c.concept_code, r.icd10_prefix)
+
+  WHERE c.vocabulary_id = 'ICD10CM'
+    AND c.invalid_reason IS NULL
+    AND co.condition_start_date IS NOT NULL
+),
+
+confirmed_diseases AS (
+  SELECT
+    person_id,
+    disease
+
+  FROM matched_diagnoses
+
+  GROUP BY person_id, disease
+
+  HAVING COUNT(DISTINCT diagnosis_date) >= 2
+     AND DATE_DIFF(
+       MAX(diagnosis_date),
+       MIN(diagnosis_date),
+       DAY
+     ) >= 30
+),
+
+x01_groups AS (
+  SELECT DISTINCT
+    person_id,
+    CASE
+      WHEN disease IN (
+        'Crohn\\'s disease',
+        'Ulcerative colitis'
+      )
+      THEN 'Inflammatory bowel disease'
+      ELSE disease
+    END AS x01_group
+
+  FROM confirmed_diseases
+),
+
+person_summary AS (
+  SELECT
+    person_id,
+    COUNT(DISTINCT x01_group) AS n_autoimmune_groups
+
+  FROM x01_groups
+
+  GROUP BY person_id
+),
+
+ibd_summary AS (
+  SELECT
+    person_id,
+    COUNTIF(disease = 'Crohn\\'s disease') > 0 AS has_crohns,
+    COUNTIF(disease = 'Ulcerative colitis') > 0 AS has_uc
+
+  FROM confirmed_diseases
+
+  WHERE disease IN (
+    'Crohn\\'s disease',
+    'Ulcerative colitis'
+  )
+
+  GROUP BY person_id
+)
+
+SELECT
+  (SELECT COUNT(*)
+   FROM person_summary) AS n_unique_autoimmune_cases,
+
+  (SELECT COUNTIF(n_autoimmune_groups = 1)
+   FROM person_summary) AS n_one_group,
+
+  (SELECT COUNTIF(n_autoimmune_groups = 2)
+   FROM person_summary) AS n_two_groups,
+
+  (SELECT COUNTIF(n_autoimmune_groups >= 3)
+   FROM person_summary) AS n_three_plus_groups,
+
+  (SELECT COUNTIF(n_autoimmune_groups >= 2)
+   FROM person_summary) AS n_multimorbidity,
+
+  (SELECT MAX(n_autoimmune_groups)
+   FROM person_summary) AS max_groups,
+
+  (SELECT COUNT(*)
+   FROM ibd_summary) AS n_unique_ibd,
+
+  (SELECT COUNTIF(has_crohns AND has_uc)
+   FROM ibd_summary) AS n_both_crohns_uc
+
+", rules_sql, cdr, cdr)
+
+overlap_summary <- DBI::dbGetQuery(con, query_overlap) %>%
+  tibble::as_tibble()
+
+print(overlap_summary, width = Inf)
+
+
+```
+
+Using ICD-10 Dx codes, we IDed 45,071 unique participants meeting the 
+preliminary autoimmune disease case definition (≥2 diagnosis dates separated by 
+≥30 days). The analysis included 20 disease-specific phenotypes consolidated 
+into 19 outcome groups, w/Crohn's & UC combined (inflammatory bowel disease-IBD).
+
+Of these participants, 37,675 (83.6%) met criteria for 1 autoimmune disease group, 
+while 7,396 (16.4%) met criteria for 2 or more groups. We identified 5,792 unique 
+IBD cases, including 547 participants meeting the separate diagnostic criteria 
+for both Crohn's disease and ulcerative colitis.
+
+These counts represent preliminary EHR-based case ascertainment and do not yet 
+incorporate biospecimen availability, collection timing, or incident disease 
+eligibility. The 1st observed EHR Dx is not necessarily the date of disease onset.
+
+# Biospecimen Availability and Incident-Case Eligibility
+
+## Biospecimen metadata and serum availability
+
+The following analyses inspect the available biospecimen metadata and quantify recorded serum availability. Serum-based eligibility is used for these preliminary analyses; it does not by itself establish the availability or sufficient volume of EDTA plasma for the proposed X01 assays.
+
+```{r}
+
+#biospecimen availability
+
+#find data columns
+biospecimen_dataset <- paste0(
+  cdr_project,
+  ".C_V9_R3_aou_biospecimen"
+)
+
+query_biospecimen_columns <- sprintf("
+SELECT
+  column_name,
+  data_type
+FROM `%s.INFORMATION_SCHEMA.COLUMNS`
+WHERE table_name = 'aou_sample_biospecimen'
+ORDER BY ordinal_position
+", biospecimen_dataset)
+
+biospecimen_columns <- DBI::dbGetQuery(
+  con,
+  query_biospecimen_columns
+) %>%
+  tibble::as_tibble()
+
+print(biospecimen_columns, n = Inf, width = Inf)
+
+```
+
+```{r}
+
+#available blood serum samples
+
+biospecimen_table <- paste0(
+  cdr_project,
+  ".C_V9_R3_aou_biospecimen.aou_sample_biospecimen"
+)
+
+query_serum_availability <- sprintf("
+SELECT
+  COUNT(*) AS n_records,
+  COUNT(DISTINCT person_id) AS n_participants,
+
+  COUNT(DISTINCT IF(
+    serum_availability = TRUE,
+    person_id,
+    NULL
+  )) AS n_serum_available,
+
+  COUNT(DISTINCT IF(
+    serum_availability = FALSE,
+    person_id,
+    NULL
+  )) AS n_serum_unavailable,
+
+  COUNT(DISTINCT IF(
+    serum_availability IS NULL,
+    person_id,
+    NULL
+  )) AS n_serum_unknown,
+
+  MIN(IF(
+    serum_availability = TRUE,
+    serum_collection_timestamp,
+    NULL
+  )) AS earliest_serum_collection,
+
+  MAX(IF(
+    serum_availability = TRUE,
+    serum_collection_timestamp,
+    NULL
+  )) AS latest_serum_collection
+
+FROM `%s`
+", biospecimen_table)
+
+serum_availability_summary <- DBI::dbGetQuery(
+  con,
+  query_serum_availability
+) %>%
+  tibble::as_tibble()
+
+print(serum_availability_summary, width = Inf)
+
+```
+
+```{r}
+
+#cases w/serum availability
+
+query_autoimmune_serum <- sprintf("
+WITH disease_rules AS (
+  %s
+),
+
+diagnosis_dates AS (
+  SELECT DISTINCT
+    co.person_id,
+    r.disease,
+    DATE(co.condition_start_date) AS diagnosis_date
+
+  FROM `%s.condition_occurrence` co
+
+  JOIN `%s.concept` c
+    ON co.condition_source_concept_id = c.concept_id
+
+  JOIN disease_rules r
+    ON STARTS_WITH(c.concept_code, r.icd10_prefix)
+
+  WHERE c.vocabulary_id = 'ICD10CM'
+    AND co.condition_start_date IS NOT NULL
+),
+
+confirmed_cases AS (
+  SELECT
+    person_id,
+    disease,
+    MIN(diagnosis_date) AS first_observed_diagnosis
+
+  FROM diagnosis_dates
+
+  GROUP BY person_id, disease
+
+  HAVING COUNT(DISTINCT diagnosis_date) >= 2
+     AND DATE_DIFF(
+       MAX(diagnosis_date),
+       MIN(diagnosis_date),
+       DAY
+     ) >= 30
+)
+
+SELECT
+  cc.disease,
+
+  COUNT(DISTINCT cc.person_id) AS n_confirmed_cases,
+
+  COUNT(DISTINCT IF(
+    b.serum_availability = TRUE,
+    cc.person_id,
+    NULL
+  )) AS n_serum_available,
+
+  ROUND(
+    100 * SAFE_DIVIDE(
+      COUNT(DISTINCT IF(
+        b.serum_availability = TRUE,
+        cc.person_id,
+        NULL
+      )),
+      COUNT(DISTINCT cc.person_id)
+    ),
+    1
+  ) AS pct_serum_available
+
+FROM confirmed_cases cc
+
+LEFT JOIN `%s` b
+  ON cc.person_id = b.person_id
+
+GROUP BY cc.disease
+
+ORDER BY n_confirmed_cases DESC
+",
+  rules_sql,
+  cdr,
+  cdr,
+  biospecimen_table
+)
+
+autoimmune_serum <- DBI::dbGetQuery(
+  con,
+  query_autoimmune_serum
+) %>%
+  tibble::as_tibble()
+
+print(autoimmune_serum, n = Inf, width = Inf)
+
+```
+
+```{r}
+
+#unique serum eligible cases
+
+case_ctes <- sub(
+  "(?s)\\nSELECT\\s+cc\\.disease,.*$",
+  "",
+  query_autoimmune_serum,
+  perl = TRUE
+)
+
+stopifnot(
+  grepl("confirmed_cases AS", case_ctes, fixed = TRUE),
+  !grepl("SELECT\\s+cc\\.disease", case_ctes)
+)
+
+query_unique_serum <- sprintf("
+%s,
+
+participant_summary AS (
+  SELECT
+    person_id,
+    COUNT(DISTINCT disease) AS n_autoimmune_phenotypes
+  FROM confirmed_cases
+  GROUP BY person_id
+)
+
+SELECT
+  COUNT(*) AS n_unique_autoimmune_cases,
+
+  COUNTIF(b.serum_availability = TRUE)
+    AS n_unique_serum_available,
+
+  ROUND(
+    100 * SAFE_DIVIDE(
+      COUNTIF(b.serum_availability = TRUE),
+      COUNT(*)
+    ),
+    1
+  ) AS pct_serum_available,
+
+  COUNTIF(
+    b.serum_availability = TRUE
+    AND ps.n_autoimmune_phenotypes = 1
+  ) AS n_serum_one_phenotype,
+
+  COUNTIF(
+    b.serum_availability = TRUE
+    AND ps.n_autoimmune_phenotypes >= 2
+  ) AS n_serum_multiple_phenotypes
+
+FROM participant_summary ps
+
+LEFT JOIN `%s` b
+  ON ps.person_id = b.person_id
+",
+  case_ctes,
+  biospecimen_table
+)
+
+unique_serum <- DBI::dbGetQuery(
+  con,
+  query_unique_serum
+) %>%
+  tibble::as_tibble()
+
+print(unique_serum, width = Inf)
+
+```
+
+## Timing of specimen collection relative to diagnosis
+
+These descriptive analyses examine whether serum collection preceded or followed the first observed qualifying diagnosis and the interval between collection and diagnosis. The first observed EHR diagnosis is not necessarily the biological onset of disease.
+
+```{r}
+
+#timing of serum collection vs 1st Dx
+
+stopifnot(exists("case_ctes"), exists("biospecimen_table"))
+
+query_serum_timing <- sprintf("
+%s,
+
+first_autoimmune_diagnosis AS (
+  SELECT
+    person_id,
+    MIN(first_observed_diagnosis) AS first_diagnosis_date
+  FROM confirmed_cases
+  GROUP BY person_id
+),
+
+serum_timing AS (
+  SELECT
+    d.person_id,
+    d.first_diagnosis_date,
+    DATE(b.serum_collection_timestamp) AS serum_date,
+
+    DATE_DIFF(
+      DATE(b.serum_collection_timestamp),
+      d.first_diagnosis_date,
+      DAY
+    ) AS days_from_diagnosis
+
+  FROM first_autoimmune_diagnosis d
+
+  JOIN `%s` b
+    ON d.person_id = b.person_id
+
+  WHERE b.serum_availability = TRUE
+    AND b.serum_collection_timestamp IS NOT NULL
+)
+
+SELECT
+  COUNT(*) AS n_with_serum_and_dates,
+
+  COUNTIF(days_from_diagnosis < 0)
+    AS n_serum_before_diagnosis,
+
+  COUNTIF(days_from_diagnosis = 0)
+    AS n_serum_same_day,
+
+  COUNTIF(days_from_diagnosis > 0)
+    AS n_serum_after_diagnosis,
+
+  ROUND(
+    100 * SAFE_DIVIDE(
+      COUNTIF(days_from_diagnosis < 0),
+      COUNT(*)
+    ), 1
+  ) AS pct_before,
+
+  ROUND(
+    100 * SAFE_DIVIDE(
+      COUNTIF(days_from_diagnosis = 0),
+      COUNT(*)
+    ), 1
+  ) AS pct_same_day,
+
+  ROUND(
+    100 * SAFE_DIVIDE(
+      COUNTIF(days_from_diagnosis > 0),
+      COUNT(*)
+    ), 1
+  ) AS pct_after,
+
+  APPROX_QUANTILES(days_from_diagnosis, 100)[OFFSET(25)]
+    AS q1_days,
+
+  APPROX_QUANTILES(days_from_diagnosis, 100)[OFFSET(50)]
+    AS median_days,
+
+  APPROX_QUANTILES(days_from_diagnosis, 100)[OFFSET(75)]
+    AS q3_days
+
+FROM serum_timing
+",
+  case_ctes,
+  biospecimen_table
+)
+
+serum_timing_summary <- DBI::dbGetQuery(
+  con,
+  query_serum_timing
+) %>%
+  tibble::as_tibble()
+
+print(serum_timing_summary, width = Inf)
+
+```
+
+```{r}
+
+#timing by disease
+
+query_serum_timing_by_disease <- sprintf("
+%s
+
+SELECT
+  cc.disease,
+
+  COUNT(DISTINCT cc.person_id) AS n_serum_available,
+
+  COUNTIF(
+    DATE(b.serum_collection_timestamp) <
+    cc.first_observed_diagnosis
+  ) AS n_before,
+
+  COUNTIF(
+    DATE(b.serum_collection_timestamp) =
+    cc.first_observed_diagnosis
+  ) AS n_same_day,
+
+  COUNTIF(
+    DATE(b.serum_collection_timestamp) >
+    cc.first_observed_diagnosis
+  ) AS n_after,
+
+  ROUND(
+    100 * SAFE_DIVIDE(
+      COUNTIF(
+        DATE(b.serum_collection_timestamp) <
+        cc.first_observed_diagnosis
+      ),
+      COUNT(*)
+    ),
+    1
+  ) AS pct_before,
+
+  APPROX_QUANTILES(
+    DATE_DIFF(
+      DATE(b.serum_collection_timestamp),
+      cc.first_observed_diagnosis,
+      DAY
+    ),
+    100
+  )[OFFSET(50)] AS median_days
+
+FROM confirmed_cases cc
+
+JOIN `%s` b
+  ON cc.person_id = b.person_id
+
+WHERE b.serum_availability = TRUE
+  AND b.serum_collection_timestamp IS NOT NULL
+
+GROUP BY cc.disease
+ORDER BY n_serum_available DESC
+",
+  case_ctes,
+  biospecimen_table
+)
+
+serum_timing_by_disease <- DBI::dbGetQuery(
+  con,
+  query_serum_timing_by_disease
+) %>%
+  tibble::as_tibble()
+
+print(serum_timing_by_disease, n = Inf, width = Inf)
+
+```
+
+```{r}
+
+#time from baseline serum collection to 1st Dx
+
+query_prediagnosis_intervals <- sprintf("
+%s,
+
+first_diagnosis AS (
+  SELECT
+    person_id,
+    MIN(first_observed_diagnosis) AS first_diagnosis_date
+  FROM confirmed_cases
+  GROUP BY person_id
+),
+
+prediagnosis_cases AS (
+  SELECT
+    d.person_id,
+    DATE_DIFF(
+      d.first_diagnosis_date,
+      DATE(b.serum_collection_timestamp),
+      DAY
+    ) AS days_to_diagnosis
+  FROM first_diagnosis d
+  JOIN `%s` b
+    ON d.person_id = b.person_id
+  WHERE b.serum_availability = TRUE
+    AND b.serum_collection_timestamp IS NOT NULL
+    AND DATE(b.serum_collection_timestamp) <
+        d.first_diagnosis_date
+)
+
+SELECT
+  COUNT(*) AS n_prediagnosis_serum,
+
+  COUNTIF(days_to_diagnosis >= 365)
+    AS n_at_least_1_year,
+
+  COUNTIF(days_to_diagnosis >= 730)
+    AS n_at_least_2_years,
+
+  COUNTIF(days_to_diagnosis >= 1095)
+    AS n_at_least_3_years,
+
+  COUNTIF(days_to_diagnosis >= 1825)
+    AS n_at_least_5_years,
+
+  APPROX_QUANTILES(days_to_diagnosis, 100)[OFFSET(25)]
+    AS q1_days,
+
+  APPROX_QUANTILES(days_to_diagnosis, 100)[OFFSET(50)]
+    AS median_days,
+
+  APPROX_QUANTILES(days_to_diagnosis, 100)[OFFSET(75)]
+    AS q3_days
+
+FROM prediagnosis_cases
+",
+  case_ctes,
+  biospecimen_table
+)
+
+prediagnosis_intervals <- DBI::dbGetQuery(
+  con,
+  query_prediagnosis_intervals
+) %>%
+  tibble::as_tibble()
+
+print(prediagnosis_intervals, width = Inf)
+
+```
+
+```{r}
+
+#6-month between serum & Dx
+#eligibility case count
+
+query_6month_cases <- sub(
+  "COUNTIF\\(days_to_diagnosis >= 365\\)",
+  "COUNTIF(days_to_diagnosis >= 183) AS n_at_least_6_months,\n\n  COUNTIF(days_to_diagnosis >= 365)",
+  query_prediagnosis_intervals
+)
+
+six_month_cases <- DBI::dbGetQuery(
+  con,
+  query_6month_cases
+) %>%
+  tibble::as_tibble()
+
+print(
+  six_month_cases %>%
+    dplyr::select(
+      n_prediagnosis_serum,
+      n_at_least_6_months,
+      n_at_least_1_year,
+      n_at_least_2_years
+    ),
+  width = Inf
+)
+
+```
+
+## Pre-baseline EHR history and baseline autoimmune exclusions
+
+The feasibility criteria assess at least one year of historical EHR records before serum collection and exclude participants with an observed diagnosis of any study autoimmune outcome at or before baseline. A historical record at least one year earlier does not necessarily imply continuous clinical observation during the intervening year.
+
+```{r}
+
+#above code block output + EHR lookback
+
+query_casecohort_lookback <- sprintf("
+%s,
+
+first_diagnosis AS (
+  SELECT
+    person_id,
+    MIN(first_observed_diagnosis) AS first_diagnosis_date
+  FROM confirmed_cases
+  GROUP BY person_id
+),
+
+potential_cases AS (
+  SELECT
+    d.person_id,
+    DATE(b.serum_collection_timestamp) AS serum_date
+  FROM first_diagnosis d
+  JOIN `%s` b
+    ON d.person_id = b.person_id
+  WHERE b.serum_availability = TRUE
+    AND b.serum_collection_timestamp IS NOT NULL
+    AND d.first_diagnosis_date >= DATE_ADD(
+      DATE(b.serum_collection_timestamp),
+      INTERVAL 6 MONTH
+    )
+),
+
+ehr_dates AS (
+  SELECT
+    co.person_id,
+    DATE(co.condition_start_date) AS record_date
+  FROM `%s.condition_occurrence` co
+  JOIN potential_cases p USING (person_id)
+  WHERE co.condition_start_date IS NOT NULL
+
+  UNION ALL
+
+  SELECT
+    po.person_id,
+    DATE(po.procedure_date) AS record_date
+  FROM `%s.procedure_occurrence` po
+  JOIN potential_cases p USING (person_id)
+  WHERE po.procedure_date IS NOT NULL
+),
+
+first_ehr_record AS (
+  SELECT
+    person_id,
+    MIN(record_date) AS first_record_date
+  FROM ehr_dates
+  GROUP BY person_id
+)
+
+SELECT
+  COUNT(*) AS n_six_month_cases,
+
+  COUNTIF(e.first_record_date < p.serum_date)
+    AS n_any_prior_ehr,
+
+  COUNTIF(
+    e.first_record_date <= DATE_SUB(
+      p.serum_date, INTERVAL 1 YEAR
+    )
+  ) AS n_one_year_lookback,
+
+  COUNTIF(
+    e.first_record_date <= DATE_SUB(
+      p.serum_date, INTERVAL 2 YEAR
+    )
+  ) AS n_two_year_lookback,
+
+  COUNTIF(e.first_record_date IS NULL)
+    AS n_no_ehr_records
+
+FROM potential_cases p
+LEFT JOIN first_ehr_record e USING (person_id)
+",
+  case_ctes,
+  biospecimen_table,
+  cdr,
+  cdr
+)
+
+casecohort_lookback <- DBI::dbGetQuery(
+  con,
+  query_casecohort_lookback
+) %>%
+  tibble::as_tibble()
+
+print(casecohort_lookback, width = Inf)
+
+```
+
+```{r}
+
+#pre-baseline autoimmune Dx
+#among candidates with >=1 year EHR lookback
+
+query_baseline_autoimmune <- sprintf("
+%s,
+
+first_diagnosis AS (
+  SELECT
+    person_id,
+    MIN(first_observed_diagnosis) AS first_diagnosis_date
+  FROM confirmed_cases
+  GROUP BY person_id
+),
+
+potential_cases AS (
+  SELECT
+    d.person_id,
+    DATE(b.serum_collection_timestamp) AS serum_date
+  FROM first_diagnosis d
+  JOIN `%s` b USING (person_id)
+  WHERE b.serum_availability = TRUE
+    AND b.serum_collection_timestamp IS NOT NULL
+    AND d.first_diagnosis_date >= DATE_ADD(
+      DATE(b.serum_collection_timestamp),
+      INTERVAL 6 MONTH
+    )
+),
+
+ehr_dates AS (
+  SELECT co.person_id,
+         DATE(co.condition_start_date) AS record_date
+  FROM `%s.condition_occurrence` co
+  JOIN potential_cases p USING (person_id)
+  WHERE co.condition_start_date IS NOT NULL
+
+  UNION ALL
+
+  SELECT po.person_id,
+         DATE(po.procedure_date) AS record_date
+  FROM `%s.procedure_occurrence` po
+  JOIN potential_cases p USING (person_id)
+  WHERE po.procedure_date IS NOT NULL
+),
+
+eligible_lookback AS (
+  SELECT p.person_id, p.serum_date
+  FROM potential_cases p
+  JOIN ehr_dates e USING (person_id)
+  GROUP BY p.person_id, p.serum_date
+  HAVING MIN(e.record_date) <= DATE_SUB(
+    p.serum_date, INTERVAL 1 YEAR
+  )
+),
+
+baseline_flags AS (
+  SELECT
+    p.person_id,
+    COUNTIF(d.diagnosis_date <= p.serum_date) > 0
+      AS any_autoimmune_at_baseline
+  FROM eligible_lookback p
+  LEFT JOIN diagnosis_dates d
+    ON p.person_id = d.person_id
+  GROUP BY p.person_id
+)
+
+SELECT
+  COUNT(*) AS n_with_lookback,
+  COUNTIF(any_autoimmune_at_baseline)
+    AS n_with_baseline_autoimmune_record,
+  COUNTIF(NOT any_autoimmune_at_baseline)
+    AS n_without_baseline_autoimmune_record
+FROM baseline_flags
+",
+  case_ctes,
+  biospecimen_table,
+  cdr,
+  cdr
+)
+
+baseline_autoimmune <- DBI::dbGetQuery(
+  con,
+  query_baseline_autoimmune
+) %>%
+  tibble::as_tibble()
+
+print(baseline_autoimmune, width = Inf)
+
+```
+
+```{r}
+
+#disease distribution among preliminary eligible cases
+
+query_casecohort_diseases <- sprintf("
+%s,
+
+first_diagnosis AS (
+  SELECT
+    person_id,
+    MIN(first_observed_diagnosis) AS first_diagnosis_date
+  FROM confirmed_cases
+  GROUP BY person_id
+),
+
+potential_cases AS (
+  SELECT
+    d.person_id,
+    DATE(b.serum_collection_timestamp) AS serum_date
+  FROM first_diagnosis d
+  JOIN `%s` b USING (person_id)
+  WHERE b.serum_availability = TRUE
+    AND b.serum_collection_timestamp IS NOT NULL
+    AND d.first_diagnosis_date >= DATE_ADD(
+      DATE(b.serum_collection_timestamp),
+      INTERVAL 6 MONTH
+    )
+),
+
+ehr_dates AS (
+  SELECT co.person_id,
+         DATE(co.condition_start_date) AS record_date
+  FROM `%s.condition_occurrence` co
+  JOIN potential_cases p USING (person_id)
+  WHERE co.condition_start_date IS NOT NULL
+
+  UNION ALL
+
+  SELECT po.person_id,
+         DATE(po.procedure_date) AS record_date
+  FROM `%s.procedure_occurrence` po
+  JOIN potential_cases p USING (person_id)
+  WHERE po.procedure_date IS NOT NULL
+),
+
+eligible_lookback AS (
+  SELECT p.person_id, p.serum_date
+  FROM potential_cases p
+  JOIN ehr_dates e USING (person_id)
+  GROUP BY p.person_id, p.serum_date
+  HAVING MIN(e.record_date) <= DATE_SUB(
+    p.serum_date, INTERVAL 1 YEAR
+  )
+),
+
+eligible_cases AS (
+  SELECT p.person_id, p.serum_date
+  FROM eligible_lookback p
+  LEFT JOIN diagnosis_dates d
+    ON p.person_id = d.person_id
+   AND d.diagnosis_date <= p.serum_date
+  GROUP BY p.person_id, p.serum_date
+  HAVING COUNT(d.diagnosis_date) = 0
+),
+
+disease_counts AS (
+  SELECT
+    cc.disease,
+    COUNT(DISTINCT cc.person_id) AS n_cases
+  FROM eligible_cases e
+  JOIN confirmed_cases cc USING (person_id)
+  WHERE cc.first_observed_diagnosis >= DATE_ADD(
+    e.serum_date, INTERVAL 6 MONTH
+  )
+  GROUP BY cc.disease
+)
+
+SELECT *
+FROM disease_counts
+ORDER BY n_cases DESC
+",
+  case_ctes,
+  biospecimen_table,
+  cdr,
+  cdr
+)
+
+casecohort_diseases <- DBI::dbGetQuery(
+  con,
+  query_casecohort_diseases
+) %>%
+  tibble::as_tibble()
+
+print(casecohort_diseases, n = Inf)
+
+```
+
+```{r}
+
+#make sure Crohns + UC together as IBD
+
+query_casecohort_ibd <- sub(
+  "(?s)disease_counts AS \\(.*$",
+  'ibd_cases AS (
+    SELECT
+      e.person_id,
+      MAX(IF(cc.disease = "Crohn\'s disease", 1, 0)) AS crohns,
+      MAX(IF(cc.disease = "Ulcerative colitis", 1, 0)) AS uc
+    FROM eligible_cases e
+    JOIN confirmed_cases cc USING (person_id)
+    WHERE cc.disease IN (
+      "Crohn\'s disease",
+      "Ulcerative colitis"
+    )
+      AND cc.first_observed_diagnosis >= DATE_ADD(
+        e.serum_date, INTERVAL 6 MONTH
+      )
+    GROUP BY e.person_id
+  )
+
+  SELECT
+    COUNT(*) AS n_ibd_unique,
+    COUNTIF(crohns = 1) AS n_crohns,
+    COUNTIF(uc = 1) AS n_uc,
+    COUNTIF(crohns = 1 AND uc = 1) AS n_both
+  FROM ibd_cases',
+  query_casecohort_diseases,
+  perl = TRUE
+)
+
+casecohort_ibd <- DBI::dbGetQuery(
+  con,
+  query_casecohort_ibd
+) %>%
+  tibble::as_tibble()
+
+print(casecohort_ibd, width = Inf)
+
+```
+
+## Incident-case validation and follow-up
+
+The next checks characterize healthcare encounters in the year before serum collection, follow-up after collection, the six-month latency criterion, and the final 19-group outcome assignments. These are validation summaries rather than additional eligibility restrictions unless explicitly applied in the cohort-construction query.
+
+```{r}
+
+#validate incident case definition
+#healthcare encounters in the 365 days before serum collection
+
+#reuse the existing incident-case eligibility CTEs
+query_recent_ehr_base <- sub(
+  "(?s)disease_counts AS \\(.*$",
+  "",
+  query_casecohort_diseases,
+  perl = TRUE
+)
+
+#construct the validation query
+query_recent_ehr <- paste0(
+  query_recent_ehr_base,
+  "
+incident_cases AS (
+  SELECT DISTINCT
+    e.person_id,
+    e.serum_date
+  FROM eligible_cases e
+  JOIN confirmed_cases cc
+    USING (person_id)
+  WHERE cc.first_observed_diagnosis >=
+    DATE_ADD(e.serum_date, INTERVAL 6 MONTH)
+),
+
+pre_serum_visits AS (
+  SELECT
+    c.person_id,
+    c.serum_date,
+    COUNT(DISTINCT v.visit_occurrence_id) AS n_visits
+  FROM incident_cases c
+  LEFT JOIN `", cdr, ".visit_occurrence` v
+    ON c.person_id = v.person_id
+   AND DATE(v.visit_start_date)
+       BETWEEN DATE_SUB(c.serum_date, INTERVAL 365 DAY)
+           AND DATE_SUB(c.serum_date, INTERVAL 1 DAY)
+  GROUP BY
+    c.person_id,
+    c.serum_date
+)
+
+SELECT
+  COUNT(DISTINCT person_id) AS n_incident_cases,
+
+  COUNTIF(n_visits >= 1) AS n_with_1plus_visits,
+
+  COUNTIF(n_visits >= 2) AS n_with_2plus_visits,
+
+  COUNTIF(n_visits = 0) AS n_without_visits,
+
+  ROUND(
+    100 * SAFE_DIVIDE(
+      COUNTIF(n_visits >= 1),
+      COUNT(*)
+    ), 1
+  ) AS pct_with_1plus_visits,
+
+  ROUND(
+    100 * SAFE_DIVIDE(
+      COUNTIF(n_visits >= 2),
+      COUNT(*)
+    ), 1
+  ) AS pct_with_2plus_visits,
+
+  APPROX_QUANTILES(n_visits, 100)[OFFSET(50)]
+    AS median_visits
+
+FROM pre_serum_visits
+"
+)
+
+recent_ehr <- DBI::dbGetQuery(
+  con,
+  query_recent_ehr
+) %>%
+  tibble::as_tibble()
+
+print(recent_ehr, width = Inf)
+
+```
+
+```{r}
+
+#post-baseline follow-up among 4,080 potential cases
+#calculate time from serum collection to 1st confirmed autoimmune Dx
+#calculate time from serum collection to the last recorded EHR visit
+#determine whether last EHR visit occurs on or after the diagnosis date
+
+#all existing eligibility
+query_followup_base <- sub(
+  "(?s)disease_counts AS \\(.*$",
+  "",
+  query_casecohort_diseases,
+  perl = TRUE
+)
+
+#add f/up CTEs
+query_followup <- paste0(
+  query_followup_base,
+  "
+first_events AS (
+  SELECT
+    e.person_id,
+    e.serum_date,
+    MIN(cc.first_observed_diagnosis) AS event_date
+  FROM eligible_cases e
+  JOIN confirmed_cases cc USING (person_id)
+  WHERE cc.first_observed_diagnosis >= DATE_ADD(
+    e.serum_date, INTERVAL 6 MONTH
+  )
+  GROUP BY e.person_id, e.serum_date
+),
+
+last_visits AS (
+  SELECT
+    f.person_id,
+    MAX(DATE(v.visit_start_date)) AS last_visit_date
+  FROM first_events f
+  LEFT JOIN `", cdr, ".visit_occurrence` v
+    ON f.person_id = v.person_id
+  GROUP BY f.person_id
+),
+
+followup AS (
+  SELECT
+    f.person_id,
+    DATE_DIFF(f.event_date, f.serum_date, DAY)
+      AS days_to_event,
+    DATE_DIFF(v.last_visit_date, f.serum_date, DAY)
+      AS days_to_last_visit,
+    v.last_visit_date >= f.event_date
+      AS visit_on_or_after_event,
+    v.last_visit_date IS NULL
+      AS no_visit_record
+  FROM first_events f
+  LEFT JOIN last_visits v USING (person_id)
+)
+
+SELECT
+  COUNT(*) AS n_potential_cases,
+
+  APPROX_QUANTILES(days_to_event, 100)[OFFSET(25)]
+    AS q1_days_to_event,
+  APPROX_QUANTILES(days_to_event, 100)[OFFSET(50)]
+    AS median_days_to_event,
+  APPROX_QUANTILES(days_to_event, 100)[OFFSET(75)]
+    AS q3_days_to_event,
+
+  COUNTIF(days_to_last_visit >= 0)
+    AS n_visit_on_or_after_serum,
+
+  COUNTIF(visit_on_or_after_event)
+    AS n_visit_on_or_after_event,
+
+  COUNTIF(NOT visit_on_or_after_event)
+    AS n_last_visit_before_event,
+
+  COUNTIF(no_visit_record)
+    AS n_no_visit_record
+
+FROM followup
+"
+)
+
+followup_results <- DBI::dbGetQuery(
+  con,
+  query_followup
+) %>%
+  tibble::as_tibble()
+
+print(followup_results, width = Inf)
+
+```
+
+```{r}
+
+#sanity check
+#validate 6-mo definition
+#check for earlier confirmed autoimmune Dxs
+
+query_early_events <- paste0(
+  query_followup_base,
+  "
+early_events AS (
+  SELECT DISTINCT
+    e.person_id
+  FROM eligible_cases e
+  JOIN confirmed_cases cc
+    ON e.person_id = cc.person_id
+  WHERE cc.first_observed_diagnosis >= e.serum_date
+    AND cc.first_observed_diagnosis <
+      DATE_ADD(e.serum_date, INTERVAL 6 MONTH)
+)
+
+SELECT
+  (SELECT COUNT(*) FROM eligible_cases)
+    AS n_potential_cases,
+  COUNT(*) AS n_with_early_confirmed_diagnosis
+FROM early_events
+"
+)
+
+early_events_results <- DBI::dbGetQuery(
+  con,
+  query_early_events
+) %>%
+  tibble::as_tibble()
+
+print(early_events_results, width = Inf)
+
+```
+
+```{r}
+
+#sanity check 
+#verify 19 autoimmune outcomes (IBD combined)
+
+query_19_outcomes <- paste0(
+  query_followup_base,
+  "
+outcome_assignments AS (
+  SELECT DISTINCT
+    e.person_id,
+    CASE
+      WHEN STARTS_WITH(cc.disease, 'Crohn')
+        OR cc.disease = 'Ulcerative colitis'
+      THEN 'Inflammatory bowel disease'
+      ELSE cc.disease
+    END AS outcome
+  FROM eligible_cases e
+  JOIN confirmed_cases cc
+    ON e.person_id = cc.person_id
+  WHERE cc.first_observed_diagnosis >=
+    DATE_ADD(e.serum_date, INTERVAL 6 MONTH)
+)
+
+SELECT
+  outcome,
+  COUNT(DISTINCT person_id) AS n_cases
+FROM outcome_assignments
+GROUP BY outcome
+ORDER BY n_cases DESC
+"
+)
+
+outcomes_19 <- DBI::dbGetQuery(
+  con,
+  query_19_outcomes
+) %>%
+  tibble::as_tibble()
+
+print(outcomes_19, n = Inf, width = Inf)
+
+cat(
+  '\nNumber of outcomes:',
+  nrow(outcomes_19),
+  '\n'
+)
+
+```
+
+# Eligible Source Cohort and Geographic Coverage
+
+## Geographic information among eligible cases
+
+Masked ZIP3 values provide a coarse geographic linkage for the environmental exposure proxy. These summaries evaluate ZIP3 completeness and the geographic distribution of preliminarily eligible cases. ZIP3 is not an individual residential address or direct measurement of drinking-water exposure.
+
+```{r}
+
+#masked Zip3 availability for cases
+
+query_zip3_cases <- paste0(
+  query_followup_base,
+  "
+case_zip3 AS (
+  SELECT
+    e.person_id,
+    COUNT(DISTINCT
+      CASE
+        WHEN REGEXP_CONTAINS(
+          z.ZIP3_AS_STRING, r'^[0-9]{3}\\*\\*$'
+        )
+        THEN SUBSTR(z.ZIP3_AS_STRING, 1, 3)
+      END
+    ) AS n_distinct_zip3
+  FROM eligible_cases e
+  LEFT JOIN `", cdr, ".ds_zip_code_socioeconomic` z
+    ON e.person_id = z.PERSON_ID
+  GROUP BY e.person_id
+)
+
+SELECT
+  COUNT(*) AS n_potential_cases,
+  COUNTIF(n_distinct_zip3 >= 1)
+    AS n_with_zip3,
+  COUNTIF(n_distinct_zip3 = 0)
+    AS n_without_zip3,
+  COUNTIF(n_distinct_zip3 > 1)
+    AS n_multiple_zip3
+FROM case_zip3
+"
+)
+
+zip3_cases <- DBI::dbGetQuery(
+  con,
+  query_zip3_cases
+) %>%
+  tibble::as_tibble()
+
+print(zip3_cases, width = Inf)
+
+```
+
+```{r}
+
+#geographic distribution of cases
+
+query_zip3_distribution <- paste0(
+  query_followup_base,
+  "
+case_geography AS (
+  SELECT DISTINCT
+    e.person_id,
+    SUBSTR(z.ZIP3_AS_STRING, 1, 3) AS zip3
+  FROM eligible_cases e
+  JOIN `", cdr, ".ds_zip_code_socioeconomic` z
+    ON e.person_id = z.PERSON_ID
+  WHERE REGEXP_CONTAINS(
+    z.ZIP3_AS_STRING, r'^[0-9]{3}\\*\\*$'
+  )
+),
+
+zip3_counts AS (
+  SELECT
+    zip3,
+    COUNT(DISTINCT person_id) AS n_cases
+  FROM case_geography
+  GROUP BY zip3
+),
+
+ranked_zip3 AS (
+  SELECT
+    zip3,
+    n_cases,
+    ROW_NUMBER() OVER (
+      ORDER BY n_cases DESC, zip3
+    ) AS zip3_rank
+  FROM zip3_counts
+)
+
+SELECT
+  COUNT(*) AS n_distinct_zip3,
+  SUM(n_cases) AS n_cases_with_zip3,
+
+  MIN(n_cases) AS min_cases_per_zip3,
+
+  APPROX_QUANTILES(n_cases, 100)[OFFSET(25)]
+    AS q1_cases_per_zip3,
+
+  APPROX_QUANTILES(n_cases, 100)[OFFSET(50)]
+    AS median_cases_per_zip3,
+
+  APPROX_QUANTILES(n_cases, 100)[OFFSET(75)]
+    AS q3_cases_per_zip3,
+
+  MAX(n_cases) AS max_cases_per_zip3,
+
+  COUNTIF(n_cases < 5) AS n_zip3_fewer_than_5_cases,
+
+  COUNTIF(n_cases < 10) AS n_zip3_fewer_than_10_cases,
+
+  ROUND(
+    100 * SAFE_DIVIDE(
+      SUM(IF(zip3_rank <= 10, n_cases, 0)),
+      SUM(n_cases)
+    ), 1
+  ) AS pct_cases_top_10_zip3,
+
+  ROUND(
+    100 * SAFE_DIVIDE(
+      SUM(IF(zip3_rank <= 20, n_cases, 0)),
+      SUM(n_cases)
+    ), 1
+  ) AS pct_cases_top_20_zip3
+
+FROM ranked_zip3
+"
+)
+
+zip3_distribution <- DBI::dbGetQuery(
+  con,
+  query_zip3_distribution
+) %>%
+  tibble::as_tibble()
+
+print(zip3_distribution, width = Inf)
+
+```
+
+```{r}
+
+#Zip3 coverage in sample population
+
+query_serum_zip3 <- paste0(
+  "
+WITH serum_population AS (
+  SELECT DISTINCT
+    person_id
+  FROM `", biospecimen_table, "`
+  WHERE serum_availability = TRUE
+),
+
+serum_zip3 AS (
+  SELECT
+    s.person_id,
+    COUNT(DISTINCT
+      CASE
+        WHEN REGEXP_CONTAINS(
+          z.ZIP3_AS_STRING, r'^[0-9]{3}\\*\\*$'
+        )
+        THEN SUBSTR(z.ZIP3_AS_STRING, 1, 3)
+      END
+    ) AS n_distinct_zip3
+  FROM serum_population s
+  LEFT JOIN `", cdr, ".ds_zip_code_socioeconomic` z
+    ON s.person_id = z.PERSON_ID
+  GROUP BY s.person_id
+)
+
+SELECT
+  COUNT(*) AS n_serum_participants,
+  COUNTIF(n_distinct_zip3 >= 1) AS n_with_zip3,
+  COUNTIF(n_distinct_zip3 = 0) AS n_without_zip3,
+  COUNTIF(n_distinct_zip3 > 1) AS n_multiple_zip3
+FROM serum_zip3
+"
+)
+
+serum_zip3 <- DBI::dbGetQuery(
+  con,
+  query_serum_zip3
+) %>%
+  tibble::as_tibble()
+
+print(serum_zip3, width = Inf)
+
+```
+
+## Eligible source-cohort definition
+
+The eligible source cohort is defined using a dated available serum specimen, at least one year of historical EHR records before specimen collection, and no observed baseline diagnosis of the study autoimmune outcomes. ZIP3 availability is summarized separately and is not imposed as a universal source-cohort eligibility criterion in this query.
+
+```{r}
+
+#Cohort baseline criteria:
+#preliminary baseline eligibility criteria:
+#1. Available serum with a collection date
+#2. At least one year of historical EHR records before serum collection
+#3. No observed Dx of any of the 19 autoimmune outcomes on or before serum collection
+
+query_source_cohort <- paste0(
+  case_ctes,
+  ",
+
+serum_baseline AS (
+  SELECT
+    person_id,
+    DATE(MIN(serum_collection_timestamp)) AS serum_date
+  FROM `", biospecimen_table, "`
+  WHERE serum_availability = TRUE
+    AND serum_collection_timestamp IS NOT NULL
+  GROUP BY person_id
+),
+
+ehr_history AS (
+  SELECT
+    person_id,
+    MIN(record_date) AS first_ehr_date
+  FROM (
+    SELECT
+      person_id,
+      DATE(condition_start_date) AS record_date
+    FROM `", cdr, ".condition_occurrence`
+    WHERE condition_start_date IS NOT NULL
+
+    UNION ALL
+
+    SELECT
+      person_id,
+      DATE(procedure_date) AS record_date
+    FROM `", cdr, ".procedure_occurrence`
+    WHERE procedure_date IS NOT NULL
+  )
+  GROUP BY person_id
+),
+
+baseline_eligible AS (
+  SELECT
+    s.person_id,
+    s.serum_date
+  FROM serum_baseline s
+  JOIN ehr_history h
+    ON s.person_id = h.person_id
+  WHERE h.first_ehr_date <= DATE_SUB(
+    s.serum_date, INTERVAL 1 YEAR
+  )
+    AND NOT EXISTS (
+      SELECT 1
+      FROM diagnosis_dates d
+      WHERE d.person_id = s.person_id
+        AND d.diagnosis_date <= s.serum_date
+    )
+),
+
+source_zip3 AS (
+  SELECT
+    e.person_id,
+    COUNT(DISTINCT
+      CASE
+        WHEN REGEXP_CONTAINS(
+          z.ZIP3_AS_STRING, r'^[0-9]{3}\\*\\*$'
+        )
+        THEN SUBSTR(z.ZIP3_AS_STRING, 1, 3)
+      END
+    ) AS n_distinct_zip3
+  FROM baseline_eligible e
+  LEFT JOIN `", cdr, ".ds_zip_code_socioeconomic` z
+    ON e.person_id = z.PERSON_ID
+  GROUP BY e.person_id
+)
+
+SELECT
+  COUNT(*) AS n_preliminary_source_cohort,
+  COUNTIF(n_distinct_zip3 >= 1) AS n_with_zip3,
+  COUNTIF(n_distinct_zip3 = 0) AS n_without_zip3,
+  COUNTIF(n_distinct_zip3 > 1) AS n_multiple_zip3
+
+FROM source_zip3
+"
+)
+
+source_cohort <- DBI::dbGetQuery(
+  con,
+  query_source_cohort
+) %>%
+  tibble::as_tibble()
+
+print(source_cohort, width = Inf)
+
+```
+
+# Existing Proteomics Availability
+
+## Olink participant identification
+
+Existing Olink proteomics participant identifiers are extracted from the replicate-removed, batch-normalized data file without loading the full protein matrix. This establishes the existing-proteomics pool used in the feasibility and eventual sampling assessments.
+
+```{r}
+
+#find Proteomics Data
+
+proteomics_file <- paste0(
+  Sys.getenv("CDR_STORAGE_PATH"),
+  "/multiomics/proteomics/npx/batch_normalized/",
+  "Olink_10k_aou_v9_reps_removed.tsv.gz"
+)
+
+billing_project <- Sys.getenv("GOOGLE_CLOUD_PROJECT")
+
+#only the first two lines of the compressed file
+cmd <- paste(
+  "gsutil -u", shQuote(billing_project),
+  "cat", shQuote(proteomics_file),
+  "| gzip -dc | head -n 2"
+)
+
+result <- suppressWarnings(
+  system(cmd, intern = TRUE, ignore.stderr = TRUE)
+)
+
+#number of columns and first 20 column names
+column_names <- strsplit(result[1], "\t", fixed = TRUE)[[1]]
+
+cat("Number of columns:", length(column_names), "\n")
+cat("First 20 column names:\n")
+print(head(column_names, 20))
+
+cat("\nFirst data row, first 10 values:\n")
+print(head(
+  strsplit(result[2], "\t", fixed = TRUE)[[1]],
+  10
+))
+
+
+#display all columns w/their positions
+tibble::tibble(
+  position = seq_along(column_names),
+  column = column_names
+) %>%
+  print(n = Inf, width = Inf)
+
+```
+
+```{r}
+
+#extract unique ResearchIDs from the replicate-removed
+#Olink file, without loading the full protein matrix
+
+billing_project <- Sys.getenv("GOOGLE_CLOUD_PROJECT")
+
+pipeline <- paste(
+  "set -o pipefail;",
+  "gsutil -u", shQuote(billing_project),
+  "cat", shQuote(proteomics_file),
+  "| gzip -dc",
+  "| cut -f27",
+  "| tail -n +2",
+  "| grep -v '^$'",
+  "| sort -u"
+)
+
+result <- suppressWarnings(
+  system2(
+    "bash",
+    args = c("-c", shQuote(pipeline)),
+    stdout = TRUE,
+    stderr = FALSE
+  )
+)
+
+exit_status <- attr(result, "status")
+
+if (!is.null(exit_status) && exit_status != 0) {
+  stop("Proteomics extraction failed with exit status: ", exit_status)
+}
+
+proteomics_ids <- result
+
+cat("Unique ResearchIDs:", length(proteomics_ids), "\n")
+cat("First 10 ResearchIDs:\n")
+print(head(proteomics_ids, 10))
+
+```
+
+## Overlap with the eligible case and source-cohort frames
+
+The following queries link existing Olink participant identifiers to preliminary eligible cases and the source cohort. Disease-specific counts may overlap across autoimmune phenotypes and should not be summed to estimate unique participants.
+
+```{r}
+
+#proteomics overlap among cases
+
+case_ctes_clean <- sub(
+  ",\\s*$",
+  "\n",
+  query_followup_base,
+  perl = TRUE
+)
+
+#retrieve eligible incident cases
+query_cases_for_proteomics <- paste0(
+  case_ctes_clean,
+  "
+SELECT DISTINCT person_id
+FROM eligible_cases
+"
+)
+
+case_ids <- DBI::dbGetQuery(
+  con,
+  query_cases_for_proteomics
+) %>%
+  tibble::as_tibble()
+
+#link cases to existing Olink proteomics participants
+proteomics_id_set <- unique(as.character(proteomics_ids))
+
+case_proteomics <- case_ids %>%
+  mutate(
+    person_id = as.character(person_id),
+    has_proteomics = person_id %in% proteomics_id_set
+  )
+
+#summarize overlap
+case_proteomics_summary <- case_proteomics %>%
+  summarise(
+    n_cases = n(),
+    n_with_proteomics = sum(has_proteomics),
+    n_without_proteomics = sum(!has_proteomics),
+    pct_with_proteomics = round(
+      100 * mean(has_proteomics), 2
+    )
+  )
+
+print(case_proteomics_summary, width = Inf)
+
+```
+
+```{r}
+
+#proteomics coverage in source cohort
+
+#extract existing source-cohort CTE definitions
+query_source_base <- sub(
+  "(?s)source_zip3 AS \\(.*$",
+  "",
+  query_source_cohort,
+  perl = TRUE
+)
+
+#remove trailing comma before the SELECT statement
+source_ctes_clean <- sub(
+  ",\\s*$",
+  "\n",
+  query_source_base,
+  perl = TRUE
+)
+
+# Retrieve source-cohort participant IDs
+query_source_for_proteomics <- paste0(
+  source_ctes_clean,
+  "
+SELECT DISTINCT person_id
+FROM baseline_eligible
+"
+)
+
+source_ids <- DBI::dbGetQuery(
+  con,
+  query_source_for_proteomics
+) %>%
+  tibble::as_tibble()
+
+#link to existing Olink proteomics data
+source_proteomics <- source_ids %>%
+  mutate(
+    person_id = as.character(person_id),
+    has_proteomics = person_id %in% proteomics_id_set
+  )
+
+source_proteomics_summary <- source_proteomics %>%
+  summarise(
+    n_source_cohort = n(),
+    n_with_proteomics = sum(has_proteomics),
+    n_without_proteomics = sum(!has_proteomics),
+    pct_with_proteomics = round(
+      100 * mean(has_proteomics), 2
+    )
+  )
+
+print(source_proteomics_summary, width = Inf)
+
+```
+
+```{r}
+
+#proteomics coverage across diseases
+
+#ID proteomics-positive incident cases
+proteomics_case_ids <- case_proteomics %>%
+  filter(has_proteomics) %>%
+  pull(person_id) %>%
+  as.character()
+
+stopifnot(length(proteomics_case_ids) == 99)
+
+#confirmed autoimmune Dx + eligible incident-case definitions
+query_case_diseases <- paste0(
+  case_ctes_clean,
+  "
+SELECT DISTINCT
+  e.person_id,
+  c.disease
+FROM eligible_cases e
+JOIN confirmed_cases c
+  ON e.person_id = c.person_id
+WHERE c.first_observed_diagnosis > e.serum_date
+"
+)
+
+case_diseases <- DBI::dbGetQuery(
+  con,
+  query_case_diseases
+) %>%
+  tibble::as_tibble() %>%
+  mutate(person_id = as.character(person_id))
+
+#restrict to 99 cases w/existing proteomics
+proteomics_case_diseases <- case_diseases %>%
+  filter(person_id %in% proteomics_case_ids) %>%
+  distinct(person_id, disease)
+
+#count proteomics-positive cases by disease
+proteomics_disease_summary <- proteomics_case_diseases %>%
+  count(disease, name = "n_with_proteomics") %>%
+  mutate(
+    pct_of_99_cases = round(
+      100 * n_with_proteomics / 99, 1
+    )
+  ) %>%
+  arrange(desc(n_with_proteomics))
+
+print(proteomics_disease_summary, n = Inf, width = Inf)
+
+cat(
+  "\nUnique proteomics-positive cases represented:",
+  n_distinct(proteomics_case_diseases$person_id),
+  "\n"
+)
+
+cat(
+  "Total disease memberships:",
+  nrow(proteomics_case_diseases),
+  "\n"
+)
+
+```
+
+# Cohort Characteristics and Preliminary PFAS Exposure
+
+## Geographic representation of cases and the source cohort
+
+The following analyses compare ZIP3 coverage and concentration among eligible cases and the source cohort, then describe the geography of cases with existing Olink proteomics. These checks inform the representativeness and practical feasibility of geographically stratified sampling.
+
+```{r}
+
+#compare geographic representation cases vs potential cohort
+#ZIP3 representation
+#4,080 incident cases vs. 237,075-person source cohort
+
+query_source_zip3 <- paste0(
+  source_ctes_clean,
+  ",
+participant_zip3 AS (
+  SELECT DISTINCT
+    PERSON_ID AS person_id,
+    SUBSTR(ZIP3_AS_STRING, 1, 3) AS zip3
+  FROM `", cdr, ".ds_zip_code_socioeconomic`
+  WHERE REGEXP_CONTAINS(
+    ZIP3_AS_STRING,
+    r'^[0-9]{3}[*][*]$'
+  )
+)
+SELECT
+  b.person_id,
+  z.zip3
+FROM baseline_eligible b
+LEFT JOIN participant_zip3 z
+  ON b.person_id = z.person_id
+"
+)
+
+source_zip3_data <- DBI::dbGetQuery(
+  con,
+  query_source_zip3
+) %>%
+  tibble::as_tibble() %>%
+  mutate(person_id = as.character(person_id))
+
+#ID established incident cases
+case_id_set <- unique(as.character(case_ids$person_id))
+
+#count source-cohort participants and cases by ZIP3
+zip3_comparison <- source_zip3_data %>%
+  filter(!is.na(zip3)) %>%
+  mutate(is_case = person_id %in% case_id_set) %>%
+  group_by(zip3) %>%
+  summarise(
+    n_source = n_distinct(person_id),
+    n_cases = n_distinct(person_id[is_case]),
+    .groups = "drop"
+  ) %>%
+  mutate(
+    n_noncase = n_source - n_cases
+  ) %>%
+  arrange(desc(n_cases))
+
+#summarize geographic representation
+zip3_summary <- zip3_comparison %>%
+  summarise(
+    n_source_zip3 = n(),
+    n_zip3_with_cases = sum(n_cases > 0),
+    n_zip3_without_cases = sum(n_cases == 0),
+    n_case_zip3_without_noncase =
+      sum(n_cases > 0 & n_noncase == 0),
+    n_cases_in_zip3_with_fewer_than_5_noncases =
+      sum(n_cases[n_cases > 0 & n_noncase < 5]),
+    n_cases_in_zip3_with_fewer_than_10_noncases =
+      sum(n_cases[n_cases > 0 & n_noncase < 10])
+  )
+
+print(zip3_summary, width = Inf)
+
+cat("\nZIP3s with the fewest noncases among those with cases:\n")
+
+zip3_comparison %>%
+  filter(n_cases > 0) %>%
+  arrange(n_noncase, desc(n_cases)) %>%
+  head(15) %>%
+  print(n = 15, width = Inf)
+
+```
+
+```{r}
+
+#Zip3 cases by disease
+
+#unique case-ZIP3 combinations
+case_zip3 <- source_zip3_data %>%
+  filter(
+    person_id %in% case_id_set,
+    !is.na(zip3)
+  ) %>%
+  distinct(person_id, zip3)
+
+#Crohn's + UC = IBD
+case_diseases_19 <- case_diseases %>%
+  mutate(
+    disease = if_else(
+      disease %in% c("Crohn's disease", "Ulcerative colitis"),
+      "Inflammatory bowel disease",
+      disease
+    )
+  ) %>%
+  distinct(person_id, disease)
+
+#total cases per disease and those w/ZIP3
+disease_geography <- case_diseases_19 %>%
+  left_join(case_zip3, by = "person_id") %>%
+  group_by(disease) %>%
+  summarise(
+    n_total_cases = n_distinct(person_id),
+    n_with_zip3 = n_distinct(person_id[!is.na(zip3)]),
+    n_without_zip3 = n_total_cases - n_with_zip3,
+    pct_with_zip3 = round(
+      100 * n_with_zip3 / n_total_cases, 1
+    ),
+    n_distinct_zip3 = n_distinct(zip3, na.rm = TRUE),
+    .groups = "drop"
+  ) %>%
+  arrange(desc(n_total_cases))
+
+print(disease_geography, n = Inf, width = Inf)
+
+cat("\nTotal unique cases with valid ZIP3:",
+    n_distinct(case_zip3$person_id), "\n")
+
+```
+
+```{r}
+
+#case and potential cohort geographic concentration across Zip3s
+
+geographic_concentration <- tibble::tibble(
+  population = c("Incident cases", "Source cohort"),
+  total_with_zip3 = c(
+    sum(zip3_comparison$n_cases),
+    sum(zip3_comparison$n_source)
+  ),
+  n_distinct_zip3 = c(
+    sum(zip3_comparison$n_cases > 0),
+    sum(zip3_comparison$n_source > 0)
+  ),
+  pct_in_top_10_zip3 = c(
+    100 * sum(sort(zip3_comparison$n_cases,
+                   decreasing = TRUE)[1:10]) /
+      sum(zip3_comparison$n_cases),
+    100 * sum(sort(zip3_comparison$n_source,
+                   decreasing = TRUE)[1:10]) /
+      sum(zip3_comparison$n_source)
+  ),
+  pct_in_top_20_zip3 = c(
+    100 * sum(sort(zip3_comparison$n_cases,
+                   decreasing = TRUE)[1:20]) /
+      sum(zip3_comparison$n_cases),
+    100 * sum(sort(zip3_comparison$n_source,
+                   decreasing = TRUE)[1:20]) /
+      sum(zip3_comparison$n_source)
+  )
+) %>%
+  mutate(
+    across(
+      starts_with("pct_"),
+      ~ round(.x, 1)
+    )
+  )
+
+print(geographic_concentration, width = Inf)
+
+```
+
+All 255 ZIP3s containing incident cases are represented in the eligible source 
+cohort. Every case ZIP3 contains at least one eligible noncase. Only 11 cases 
+are in ZIP3s with fewer than 10 eligible noncases. Cases are slightly more 
+concentrated geographically, but there is no indication of a major geographic 
+coverage problem. 
+
+```{r}
+
+#Zip3 distribution of cases w/existing Olink proteomics
+
+proteomics_case_zip3 <- tibble::tibble(
+  person_id = unique(as.character(proteomics_case_ids))
+) %>%
+  left_join(
+    source_zip3_data %>%
+      select(person_id, zip3) %>%
+      distinct(),
+    by = "person_id"
+  )
+
+#check participant coverage
+proteomics_zip3_summary <- proteomics_case_zip3 %>%
+  summarise(
+    n_proteomics_cases = n_distinct(person_id),
+    n_with_zip3 = n_distinct(person_id[!is.na(zip3)]),
+    n_without_zip3 = n_distinct(person_id[is.na(zip3)]),
+    pct_with_zip3 = round(
+      100 * n_with_zip3 / n_proteomics_cases, 1
+    ),
+    n_distinct_zip3 = n_distinct(zip3, na.rm = TRUE)
+  )
+
+print(proteomics_zip3_summary, width = Inf)
+
+#number of proteomics cases per ZIP3
+proteomics_zip3_distribution <- proteomics_case_zip3 %>%
+  filter(!is.na(zip3)) %>%
+  count(zip3, name = "n_cases") %>%
+  arrange(desc(n_cases), zip3)
+
+print(proteomics_zip3_distribution, n = Inf, width = Inf)
+
+#check each participant has one ZIP3 assignment
+stopifnot(
+  n_distinct(proteomics_case_zip3$person_id) == 99,
+  nrow(proteomics_case_zip3) == 99
+)
+
+```
+
+## Preliminary ZIP3-level UCMR5 PFAS exposure
+
+UCMR5-derived ZIP3-level concentrations are linked to participants using masked ZIP3. The preliminary PFAS sum and exposure categories are ecological indicators, not participant-level water measurements or measured serum PFAS. The tertiles calculated here use the distribution of ZIP3-level values; later participant-weighted cutpoints are calculated separately and should not be assumed interchangeable.
+
+```{r}
+
+#Zip3 water to cases w/proteomics data (look at exposure tertiles)
+
+#import UCMR5 ZIP3-level PFAS data
+water_pfas <- read_csv(
+  "../environmental_data/ucmr5_zip3_contaminant.csv",
+  col_types = cols(
+    Zip3 = col_character(),
+    .default = col_guess()
+  ),
+  show_col_types = FALSE
+)
+
+#check dimensions, ZIP3 coverage, & analytes
+cat("Rows:", nrow(water_pfas), "\n")
+cat("Columns:", ncol(water_pfas), "\n")
+cat("Unique ZIP3s:", n_distinct(water_pfas$Zip3), "\n")
+cat("PFAS analytes:", n_distinct(water_pfas$Contaminant), "\n")
+
+print(
+  water_pfas %>%
+    select(Zip3, Contaminant, MeanConcentration, DetectionRate) %>%
+    head(10)
+)
+
+
+#create one row per ZIP3 with a preliminary 8-PFAS sum
+water_zip3 <- water_pfas %>%
+  group_by(zip3 = Zip3) %>%
+  summarise(
+    sum_pfas = sum(MeanConcentration),
+    n_analytes = n_distinct(Contaminant),
+    any_detection = any(DetectionRate > 0, na.rm = TRUE),
+    .groups = "drop"
+  )
+
+#link to 99 cases
+proteomics_water <- proteomics_case_zip3 %>%
+  left_join(water_zip3, by = "zip3")
+
+#geographic coverage
+coverage_summary <- proteomics_water %>%
+  summarise(
+    total_cases = n_distinct(person_id),
+    cases_with_zip3 = sum(!is.na(zip3)),
+    cases_with_ucmr5 = sum(!is.na(sum_pfas)),
+    cases_without_ucmr5 = sum(is.na(sum_pfas)),
+    distinct_zip3_with_ucmr5 = n_distinct(zip3[!is.na(sum_pfas)])
+  )
+
+print(coverage_summary, width = Inf)
+
+#check distribution of PFAS concentrations
+summary(water_zip3$sum_pfas)
+
+#define exposure tertiles across all UCMR5 ZIP3s
+#keep identical concentration values together
+cuts <- quantile(
+  water_zip3$sum_pfas,
+  probs = c(1/3, 2/3),
+  na.rm = TRUE
+)
+
+cat("Tertile cutpoints (µg/L):\n")
+print(cuts)
+
+water_zip3 <- water_zip3 %>%
+  mutate(
+    exposure_tertile = case_when(
+      sum_pfas <= cuts[1] ~ "Low",
+      sum_pfas <= cuts[2] ~ "Middle",
+      sum_pfas > cuts[2]  ~ "High",
+      TRUE ~ NA_character_
+    )
+  )
+
+#link tertiles to proteomics cases
+proteomics_water <- proteomics_case_zip3 %>%
+  left_join(water_zip3, by = "zip3")
+
+#cases and distinct ZIP3s by tertile
+tertile_summary <- proteomics_water %>%
+  mutate(
+    exposure_tertile = coalesce(
+      exposure_tertile,
+      "Missing ZIP3"
+    )
+  ) %>%
+  group_by(exposure_tertile) %>%
+  summarise(
+    n_cases = n_distinct(person_id),
+    n_zip3 = n_distinct(zip3, na.rm = TRUE),
+    min_pfas = min(sum_pfas, na.rm = TRUE),
+    max_pfas = max(sum_pfas, na.rm = TRUE),
+    .groups = "drop"
+  ) %>%
+  mutate(
+    pct_cases = round(100 * n_cases / 99, 1)
+  )
+
+print(tertile_summary, width = Inf)
+
+#how many ZIP3s fall in each reference tertile
+print(
+  water_zip3 %>%
+    count(exposure_tertile)
+)
+
+#tertile distribution
+tertile_summary <- proteomics_water %>%
+  mutate(
+    exposure_tertile = coalesce(exposure_tertile, "Missing ZIP3")
+  ) %>%
+  group_by(exposure_tertile) %>%
+  summarise(
+    n_cases = n_distinct(person_id),
+    n_zip3 = n_distinct(zip3, na.rm = TRUE),
+    min_pfas = if (all(is.na(sum_pfas))) NA_real_
+               else min(sum_pfas, na.rm = TRUE),
+    max_pfas = if (all(is.na(sum_pfas))) NA_real_
+               else max(sum_pfas, na.rm = TRUE),
+    .groups = "drop"
+  ) %>%
+  mutate(
+    pct_cases = round(100 * n_cases / 99, 1)
+  )
+
+print(tertile_summary, n = Inf, width = Inf)
+
+#distribution across all 888 ZIP3s
+print(
+  water_zip3 %>%
+    count(exposure_tertile),
+  n = Inf
+)
+
+```
+
+```{r}
+
+#verifying Olink proteomics count
+
+cat("Total unique participants in Olink dataset:\n")
+cat(length(unique(proteomics_id_set)), "\n\n")
+
+cat("Eligible source cohort:\n")
+print(source_proteomics_summary, width = Inf)
+
+cat("\nEligible incident cases with Olink:\n")
+print(case_proteomics_summary, width = Inf)
+
+```
+
+## Existing-Olink eligibility attrition
+
+This diagnostic summary identifies how serum availability, EHR lookback, and baseline autoimmune exclusions reduce the number of existing Olink participants eligible for the source cohort.
+
+```{r}
+
+#ID what is driving lower cohort #s
+
+olink_ids <- unique(as.character(proteomics_id_set))
+
+query_olink_eligibility <- paste0(
+  source_ctes_clean,
+  "
+
+SELECT
+  s.person_id,
+  s.serum_date,
+  h.first_ehr_date,
+
+  h.first_ehr_date <= DATE_SUB(
+    s.serum_date, INTERVAL 1 YEAR
+  ) AS has_one_year_ehr,
+
+  EXISTS (
+    SELECT 1
+    FROM diagnosis_dates d
+    WHERE d.person_id = s.person_id
+      AND d.diagnosis_date <= s.serum_date
+  ) AS has_baseline_autoimmune
+
+FROM serum_baseline s
+LEFT JOIN ehr_history h
+  ON s.person_id = h.person_id
+"
+)
+
+olink_eligibility <- DBI::dbGetQuery(
+  con,
+  query_olink_eligibility
+) |>
+  dplyr::mutate(person_id = as.character(person_id)) |>
+  dplyr::filter(person_id %in% olink_ids)
+
+n_total <- length(olink_ids)
+n_serum <- dplyr::n_distinct(olink_eligibility$person_id)
+
+n_ehr <- olink_eligibility |>
+  dplyr::filter(has_one_year_ehr %in% TRUE) |>
+  dplyr::summarise(n = dplyr::n_distinct(person_id)) |>
+  dplyr::pull(n)
+
+n_final <- olink_eligibility |>
+  dplyr::filter(
+    has_one_year_ehr %in% TRUE,
+    has_baseline_autoimmune %in% FALSE
+  ) |>
+  dplyr::summarise(n = dplyr::n_distinct(person_id)) |>
+  dplyr::pull(n)
+
+eligibility_breakdown <- tibble::tibble(
+  Step = c(
+    "All Olink participants",
+    "Available serum with collection date",
+    "At least 1 year EHR lookback",
+    "No baseline autoimmune diagnosis"
+  ),
+  Remaining = c(n_total, n_serum, n_ehr, n_final),
+  Excluded_at_step = c(
+    0,
+    n_total - n_serum,
+    n_serum - n_ehr,
+    n_ehr - n_final
+  )
+)
+
+print(eligibility_breakdown, n = Inf, width = Inf)
+
+cat(
+  "\nMatches expected 5,273:",
+  n_final == 5273,
+  "\n"
+)
+
+```
+
+## Descriptive characteristics of eligible incident cases
+
+The following summaries describe disease-system clusters, recorded sex assigned at birth, and approximate age at serum collection among preliminarily eligible incident cases. Cluster memberships are not mutually exclusive. Age is calculated from year of birth and specimen collection year, so it is an approximation rather than age derived from complete birth dates.
+
+```{r}
+
+#X01 Table 1 construction
+
+if (exists("casecohort_diseases")) {
+  print(casecohort_diseases, n = Inf, width = Inf)
+} else {
+  cat("casecohort_diseases is not available.\n")
+}
+
+cat("\nIBD-related objects:\n")
+
+for (nm in c("casecohort_ibd", "case_diseases", "case_ids")) {
+  if (exists(nm)) {
+    x <- get(nm)
+    cat(
+      nm, ":",
+      if (is.data.frame(x)) nrow(x) else length(x),
+      "records\n"
+    )
+  } else {
+    cat(nm, ": Not found\n")
+  }
+}
+
+print(casecohort_ibd, width = Inf)
+
+#verify eligible diseases
+
+query_cluster_memberships <- paste0(
+  case_ctes_clean,
+  "
+SELECT DISTINCT
+  e.person_id,
+  c.disease
+FROM eligible_cases e
+JOIN confirmed_cases c
+  ON e.person_id = c.person_id
+WHERE c.first_observed_diagnosis >= DATE_ADD(
+  e.serum_date, INTERVAL 6 MONTH
+)
+"
+)
+
+cluster_memberships <- DBI::dbGetQuery(
+  con, query_cluster_memberships
+) |>
+  dplyr::mutate(
+    person_id = as.character(person_id),
+    cluster = dplyr::case_when(
+      disease %in% c(
+        "Hashimoto's thyroiditis", "Graves' disease",
+        "Type 1 diabetes mellitus", "Addison's disease"
+      ) ~ "Endocrine",
+
+      disease %in% c(
+        "Crohn's disease", "Ulcerative colitis",
+        "Celiac disease", "Primary biliary cholangitis",
+        "Pernicious anemia"
+      ) ~ "Gastrointestinal-hepatic",
+
+      disease %in% c(
+        "Rheumatoid arthritis", "Polymyalgia rheumatica",
+        "Sjögren's syndrome", "Systemic lupus erythematosus",
+        "Ankylosing spondylitis", "Vasculitis",
+        "Systemic sclerosis"
+      ) ~ "Rheumatologic",
+
+      disease %in% c(
+        "Psoriasis", "Vitiligo"
+      ) ~ "Skin",
+
+      disease %in% c(
+        "Multiple sclerosis", "Myasthenia gravis"
+      ) ~ "Neurologic"
+    )
+  )
+
+cluster_counts <- cluster_memberships |>
+  dplyr::distinct(person_id, cluster) |>
+  dplyr::count(cluster, name = "n_cases")
+
+print(cluster_counts, n = Inf)
+
+cat(
+  "\nUnique participants across all clusters:",
+  dplyr::n_distinct(cluster_memberships$person_id),
+  "\n"
+)
+
+cat(
+  "Expected unique incident cases:",
+  length(unique(case_ids$person_id)),
+  "\n"
+)
+
+#calculate % female 
+#retrieve sex assigned at birth for eligible incident cases
+
+query_case_sex <- paste0("
+SELECT
+  person_id,
+  value_as_concept_id,
+  value_as_string
+FROM `", cdr, ".observation`
+WHERE observation_source_concept_id = 1585845
+")
+
+case_sex_raw <- DBI::dbGetQuery(
+  con, query_case_sex
+) |>
+  dplyr::mutate(person_id = as.character(person_id)) |>
+  dplyr::filter(person_id %in% as.character(case_ids$person_id))
+
+case_sex_raw |>
+  dplyr::count(
+    value_as_concept_id,
+    value_as_string,
+    sort = TRUE
+  ) |>
+  print(n = Inf)
+
+#classify recorded sex assigned at birth
+case_sex_classified <- case_sex_raw %>%
+  mutate(
+    sex_at_birth = case_when(
+      value_as_concept_id == 45878463 ~ "Female",
+      value_as_concept_id == 45880669 ~ "Male",
+      TRUE ~ "Other/missing"
+    )
+  ) %>%
+  distinct(person_id, sex_at_birth)
+
+#check multiple or conflicting responses
+sex_response_check <- case_sex_classified %>%
+  count(person_id, name = "n_responses") %>%
+  count(n_responses, name = "n_participants")
+
+cat("Responses per participant:\n")
+print(sex_response_check)
+
+#assign one category per participant
+case_sex <- case_sex_classified %>%
+  group_by(person_id) %>%
+  summarise(
+    sex_at_birth = if (n_distinct(sex_at_birth) == 1) {
+      first(sex_at_birth)
+    } else {
+      "Conflicting responses"
+    },
+    .groups = "drop"
+  )
+
+#calculate cluster-level percentages
+cluster_sex_summary <- cluster_memberships %>%
+  distinct(person_id, cluster) %>%
+  left_join(case_sex, by = "person_id") %>%
+  group_by(cluster) %>%
+  summarise(
+    n_cases = n_distinct(person_id),
+    n_female = sum(sex_at_birth == "Female", na.rm = TRUE),
+    n_male = sum(sex_at_birth == "Male", na.rm = TRUE),
+    n_other_missing = n_cases - n_female - n_male,
+    pct_female = round(
+      100 * n_female / (n_female + n_male), 1
+    ),
+    .groups = "drop"
+  )
+
+#calculate overall percentage
+overall_sex_summary <- case_ids %>%
+  mutate(person_id = as.character(person_id)) %>%
+  left_join(case_sex, by = "person_id") %>%
+  summarise(
+    n_cases = n_distinct(person_id),
+    n_female = sum(sex_at_birth == "Female", na.rm = TRUE),
+    n_male = sum(sex_at_birth == "Male", na.rm = TRUE),
+    n_other_missing = n_cases - n_female - n_male,
+    pct_female = round(
+      100 * n_female / (n_female + n_male), 1
+    )
+  )
+
+print(cluster_sex_summary, n = Inf, width = Inf)
+print(overall_sex_summary, width = Inf)
+
+#mean age at blood draw among eligible incident cases
+
+query_case_age <- paste0(
+  case_ctes_clean,
+  "
+SELECT DISTINCT
+  e.person_id,
+  e.serum_date,
+  p.year_of_birth
+FROM eligible_cases e
+JOIN `", cdr, ".person` p
+  ON e.person_id = p.person_id
+WHERE EXISTS (
+  SELECT 1
+  FROM confirmed_cases c
+  WHERE c.person_id = e.person_id
+    AND c.first_observed_diagnosis >=
+      DATE_ADD(e.serum_date, INTERVAL 6 MONTH)
+)
+"
+)
+
+case_age <- DBI::dbGetQuery(
+  con,
+  query_case_age
+) %>%
+  tibble::as_tibble() %>%
+  dplyr::mutate(
+    person_id = as.character(person_id),
+    serum_date = as.Date(serum_date),
+    age_at_draw = as.integer(format(serum_date, "%Y")) -
+      year_of_birth
+  ) %>%
+  dplyr::distinct(person_id, .keep_all = TRUE)
+
+#verify all 4,080 incident cases are represented
+stopifnot(
+  dplyr::n_distinct(case_age$person_id) == 4080
+)
+
+#summarize age at serum collection
+case_age %>%
+  dplyr::summarise(
+    n_cases = dplyr::n_distinct(person_id),
+    n_with_age = sum(!is.na(age_at_draw)),
+    mean_age = round(mean(age_at_draw, na.rm = TRUE), 1),
+    sd_age = round(sd(age_at_draw, na.rm = TRUE), 1),
+    min_age = min(age_at_draw, na.rm = TRUE),
+    max_age = max(age_at_draw, na.rm = TRUE)
+  ) %>%
+  print()
+
+#PFAS tertiles
+#UCMR5 PFAS tertiles: source cohort and eligible incident cases
+
+#pne exposure assignment per eligible source-cohort participant
+source_water <- source_zip3_data |>
+  dplyr::mutate(person_id = as.character(person_id)) |>
+  dplyr::left_join(
+    water_zip3 |>
+      dplyr::select(zip3, sum_pfas),
+    by = "zip3"
+  )
+
+stopifnot(
+  nrow(source_water) == 237075,
+  dplyr::n_distinct(source_water$person_id) == 237075
+)
+
+#tertile cutpoints based on participants w/UCMR5 exposure
+cuts_source <- quantile(
+  source_water$sum_pfas,
+  probs = c(1/3, 2/3),
+  na.rm = TRUE
+)
+
+cat("Source-cohort UCMR5 tertile cutpoints:\n")
+print(cuts_source)
+
+#assign exposure tertiles
+source_water <- source_water |>
+  dplyr::mutate(
+    exposure_tertile = dplyr::case_when(
+      is.na(sum_pfas) ~ "Missing",
+      sum_pfas <= cuts_source[1] ~ "Low",
+      sum_pfas <= cuts_source[2] ~ "Middle",
+      sum_pfas > cuts_source[2] ~ "High"
+    )
+  )
+
+#ID eligible incident cases
+case_water <- source_water |>
+  dplyr::filter(
+    person_id %in% as.character(case_ids$person_id)
+  )
+
+stopifnot(
+  nrow(case_water) == 4080,
+  dplyr::n_distinct(case_water$person_id) == 4080
+)
+
+#exposure distribution among incident cases
+case_tertile_summary <- case_water |>
+  dplyr::count(exposure_tertile, name = "n_cases") |>
+  dplyr::mutate(
+    pct_of_all_4080 = round(100 * n_cases / 4080, 1),
+    pct_of_exposure_assigned = ifelse(
+      exposure_tertile == "Missing",
+      NA_real_,
+      round(
+        100 * n_cases /
+          sum(n_cases[exposure_tertile != "Missing"]),
+        1
+      )
+    )
+  )
+
+print(case_tertile_summary, n = Inf, width = Inf)
+
+cat("\nSource-cohort tertile distribution:\n")
+source_water |>
+  dplyr::count(exposure_tertile, name = "n_participants") |>
+  print(n = Inf)
+
+```
+
+## PFOA and PFOS concentration and detection checks
+
+These exploratory summaries examine ZIP3-level PFOA and PFOS concentrations and reported detection information. Comparisons with 4 ng/L are descriptive screening thresholds applied to the available ZIP3 proxy, not estimates of individual exposure or drinking-water regulatory compliance.
+
+```{r}
+
+#x01 PFAS-water detection in eligible participants
+#PFOA + PFOS in UCMR5 data
+
+water_pfas |>
+  dplyr::filter(
+    grepl(
+      "PFOA|PFOS|perfluorooctanoic|perfluorooctanesulfon",
+      Contaminant,
+      ignore.case = TRUE
+    )
+  ) |>
+  dplyr::group_by(Contaminant) |>
+  dplyr::summarise(
+    n_zip3 = dplyr::n_distinct(Zip3),
+    min_concentration = min(MeanConcentration, na.rm = TRUE),
+    max_concentration = max(MeanConcentration, na.rm = TRUE),
+    .groups = "drop"
+  ) |>
+  print(n = Inf, width = Inf)
+
+cat("\nConcentration variable:\n")
+print(summary(water_pfas$MeanConcentration))
+
+#PFOA + PFOS range & participant-level geographic exceedance
+
+pfoa_pfos_zip3 <- water_pfas |>
+  dplyr::filter(Contaminant %in% c("PFOA", "PFOS")) |>
+  dplyr::select(Zip3, Contaminant, MeanConcentration) |>
+  tidyr::pivot_wider(
+    names_from = Contaminant,
+    values_from = MeanConcentration
+  ) |>
+  dplyr::mutate(
+    zip3 = Zip3,
+    pfoa_ng_l = PFOA * 1000,
+    pfos_ng_l = PFOS * 1000,
+    pfoa_pfos_ng_l = pfoa_ng_l + pfos_ng_l,
+    above_4_ng_l = pfoa_ng_l > 4 | pfos_ng_l > 4
+  ) |>
+  dplyr::select(
+    zip3, pfoa_ng_l, pfos_ng_l,
+    pfoa_pfos_ng_l, above_4_ng_l
+  )
+
+cat("PFOA + PFOS range across ZIP3s (ng/L):\n")
+
+pfoa_pfos_zip3 |>
+  dplyr::summarise(
+    n_zip3 = dplyr::n(),
+    min_ng_l = min(pfoa_pfos_ng_l, na.rm = TRUE),
+    max_ng_l = max(pfoa_pfos_ng_l, na.rm = TRUE)
+  ) |>
+  print()
+
+cat("\nEligible source-cohort participant exposure:\n")
+
+source_zip3_data |>
+  dplyr::left_join(pfoa_pfos_zip3, by = "zip3") |>
+  dplyr::summarise(
+    n_eligible = dplyr::n_distinct(person_id),
+    n_with_ucmr5 = sum(!is.na(above_4_ng_l)),
+    n_above_4 = sum(above_4_ng_l, na.rm = TRUE),
+    pct_above_among_assigned = round(
+      100 * n_above_4 / n_with_ucmr5, 1
+    ),
+    pct_above_all_eligible = round(
+      100 * n_above_4 / n_eligible, 1
+    )
+  ) |>
+  print(width = Inf)
+
+# Compare ZIP3-level and participant-level exceedance
+
+cat("ZIP3-level exceedance:\n")
+
+pfoa_pfos_zip3 |>
+  dplyr::summarise(
+    n_zip3 = dplyr::n(),
+    n_pfoa_above_4 = sum(pfoa_ng_l > 4, na.rm = TRUE),
+    n_pfos_above_4 = sum(pfos_ng_l > 4, na.rm = TRUE),
+    n_either_above_4 = sum(above_4_ng_l, na.rm = TRUE),
+    pct_zip3_either_above_4 =
+      round(100 * n_either_above_4 / n_zip3, 1),
+    n_combined_above_4 =
+      sum(pfoa_pfos_ng_l > 4, na.rm = TRUE)
+  ) |>
+  print(width = Inf)
+
+cat("\nParticipant-level exceedance:\n")
+
+source_zip3_data |>
+  dplyr::left_join(pfoa_pfos_zip3, by = "zip3") |>
+  dplyr::filter(!is.na(pfoa_pfos_ng_l)) |>
+  dplyr::summarise(
+    n_participants = dplyr::n(),
+    n_pfoa_above_4 = sum(pfoa_ng_l > 4),
+    n_pfos_above_4 = sum(pfos_ng_l > 4),
+    n_either_above_4 = sum(above_4_ng_l),
+    n_combined_above_4 = sum(pfoa_pfos_ng_l > 4)
+  ) |>
+  print(width = Inf)
+```
+
+```{r}
+
+#compare concentration-based exceedance with detection evidence
+
+water_pfas |>
+  dplyr::filter(Contaminant %in% c("PFOA", "PFOS")) |>
+  dplyr::mutate(
+    concentration_ng_l = MeanConcentration * 1000,
+    above_4 = concentration_ng_l > 4,
+    any_detection = DetectionRate > 0
+  ) |>
+  dplyr::group_by(Contaminant) |>
+  dplyr::summarise(
+    n_zip3 = dplyr::n(),
+    n_any_detection = sum(any_detection, na.rm = TRUE),
+    n_above_4 = sum(above_4, na.rm = TRUE),
+    n_above_4_with_detection = sum(
+      above_4 & any_detection, na.rm = TRUE
+    ),
+    n_above_4_without_detection = sum(
+      above_4 & !any_detection, na.rm = TRUE
+    ),
+    .groups = "drop"
+  ) |>
+  print(width = Inf)
+
+```
+
+# X01 Subcohort Sampling
+
+The proposed X01 subcohort consists of 1,000 unique participants drawn from the eligible source cohort with existing Olink proteomics data, irrespective of subsequent autoimmune disease status. The target PFAS exposure allocation is 500 high, 250 middle, and 250 low, with additional stratification by Census region. Participants who subsequently develop an eligible autoimmune disease remain eligible for the subcohort.
+
+## Verify the sampling frame and exposure quotas
+
+This preliminary check uses the participant-weighted UCMR5 PFAS tertiles already assigned in Section 6 (`source_water$exposure_tertile`). It does not draw a sample. The purpose is to establish the number of available Olink participants in each exposure category and identify missing exposure assignments before applying regional stratification.
+
+```{r section7_sampling_frame}
+
+#source cohort with existing Olink; retain incident cases
+subcohort_frame <- source_water %>%
+  dplyr::mutate(
+    person_id = as.character(person_id),
+    has_existing_olink = person_id %in% proteomics_id_set,
+    is_incident_case = person_id %in% as.character(case_ids$person_id)
+  ) %>%
+  dplyr::filter(has_existing_olink) %>%
+  dplyr::distinct(person_id, .keep_all = TRUE)
+
+#ensure sampling frame is subset of source cohort
+stopifnot(
+  dplyr::n_distinct(subcohort_frame$person_id) == nrow(subcohort_frame),
+  all(subcohort_frame$person_id %in% as.character(source_ids$person_id)),
+  all(subcohort_frame$person_id %in% proteomics_id_set)
+)
+
+subcohort_frame_summary <- subcohort_frame %>%
+  dplyr::summarise(
+    n_with_existing_olink = dplyr::n(),
+    n_with_zip3 = sum(!is.na(zip3)),
+    n_with_pfas = sum(!is.na(sum_pfas)),
+    n_missing_pfas = sum(is.na(sum_pfas)),
+    n_incident_cases = sum(is_incident_case)
+  )
+print(subcohort_frame_summary, width = Inf)
+
+subcohort_exposure_availability <- subcohort_frame %>%
+  dplyr::count(exposure_tertile, name = "n_available") %>%
+  dplyr::mutate(
+    target_n = dplyr::case_when(
+      exposure_tertile == "High" ~ 500L,
+      exposure_tertile == "Middle" ~ 250L,
+      exposure_tertile == "Low" ~ 250L,
+      TRUE ~ NA_integer_
+    ),
+    sufficient_for_target = dplyr::if_else(
+      is.na(target_n), NA, n_available >= target_n
+    )
+  ) %>%
+  dplyr::arrange(match(exposure_tertile, c("High", "Middle", "Low", "Missing")))
+print(subcohort_exposure_availability, n = Inf, width = Inf)
+
+#check target exposure groups
+subcohort_quota_check <- tibble::tibble(
+  exposure_tertile = c("High", "Middle", "Low"),
+  target_n = c(500L, 250L, 250L)
+) %>%
+  dplyr::left_join(
+    subcohort_frame %>% dplyr::count(exposure_tertile, name = "n_available"),
+    by = "exposure_tertile"
+  ) %>%
+  dplyr::mutate(
+    n_available = dplyr::coalesce(n_available, 0L),
+    feasible = n_available >= target_n,
+    shortfall = pmax(target_n - n_available, 0L)
+  )
+print(subcohort_quota_check, width = Inf)
+
+if (!all(subcohort_quota_check$feasible)) {
+  message("Exposure quotas cannot yet be met in the existing-Olink sampling frame; review the shortfalls before sampling.")
+} else {
+  message("All three exposure quotas are feasible before Census-region stratification.")
+}
+
+```
+
+
+## Census-region stratification and subcohort selection
+
+The X01 specifies a 1,000-person subcohort drawn from eligible participants with existing All of Us Olink proteomics, stratified by ZIP3 drinking-water PFAS exposure tertile and Census region. The target allocation is 500 participants from the high-exposure tertile, 250 from the middle tertile, and 250 from the low tertile.
+
+Participants are sampled independently of subsequent autoimmune disease status. Individuals who develop an eligible autoimmune disease after blood draw remain eligible for the subcohort and may also contribute to the incident-case sample.
+
+Section 7.1 identified 5,273 eligible participants with existing Olink proteomics, of whom 5,030 had assigned PFAS exposure tertiles. All three exposure quotas were feasible.
+
+Census region will be assigned using state-of-residence information from the All of Us Researcher Workbench, where available, and the state-to-region classification provided by base R. This avoids assigning Census regions directly from ZIP3 prefixes.
+
+Within each PFAS exposure tertile, participants will be allocated proportionally across Census regions using the largest-remainder method. Random selection will be performed without replacement using a fixed seed. The resulting subcohort will be validated against the proposed X01 sampling criteria.
+
+### Retrieve state-of-residence information
+
+The following query retrieves state-of-residence values for participants in the eligible existing-Olink sampling frame. Geographic data availability and coding will be checked before assigning Census regions.
+
+```{r section7_retrieve_state}
+
+#verify geographic field available in CDR v9
+state_fields <- DBI::dbGetQuery(
+  con,
+  sprintf("
+    SELECT column_name
+    FROM `%s.%s.INFORMATION_SCHEMA.COLUMNS`
+    WHERE table_name = 'person_ext'
+      AND column_name = 'state_of_residence_source_value'
+  ", cdr_project, cdr_dataset)
+)
+
+if (nrow(state_fields) != 1L) {
+  stop(
+    "State-of-residence field not available in person_ext. ",
+    "Confirm the approved geographic source before sampling."
+  )
+}
+
+#retrieve geographic information only for the sampling frame
+state_sql <- sprintf("
+  SELECT
+    CAST(person_id AS STRING) AS person_id,
+    state_of_residence_source_value AS state
+  FROM `%s.person_ext`
+", cdr)
+
+participant_states <- DBI::dbGetQuery(
+  con,
+  state_sql
+) %>%
+  dplyr::mutate(
+    person_id = as.character(person_id)
+  ) %>%
+  dplyr::semi_join(
+    subcohort_frame,
+    by = "person_id"
+  )
+
+#check for duplicate geographic records
+stopifnot(
+  !anyDuplicated(participant_states$person_id)
+)
+
+state_coverage <- subcohort_frame %>%
+  dplyr::select(person_id) %>%
+  dplyr::left_join(
+    participant_states,
+    by = "person_id"
+  ) %>%
+  dplyr::summarise(
+    n_participants = dplyr::n(),
+    n_with_state = sum(
+      !is.na(state) & trimws(state) != ""
+    ),
+    n_missing_state = sum(
+      is.na(state) | trimws(state) == ""
+    )
+  )
+
+print(state_coverage)
+
+```
+
+### Assign Census regions
+
+The four Census regions are Northeast, Midwest, South, and West. Base R provides state-to-region assignments through `state.region`. The District of Columbia is assigned to the South Census region.
+
+State values are standardized before joining. Both two-letter state abbreviations and full state names are supported.
+
+```{r section7_assign_region}
+
+#state-to-census-region lookup using base R
+#"North Central" for Census Midwest region
+state_region_lookup <- tibble::tibble(
+  state_abbreviation = state.abb,
+  census_region = dplyr::recode(
+    as.character(state.region),
+    "North Central" = "Midwest"
+  )
+) %>%
+  dplyr::bind_rows(
+    tibble::tibble(
+      state_abbreviation = "DC",
+      census_region = "South"
+    )
+  )
+
+#remove All of Us prefix & standardize state codes
+participant_region_lookup <- participant_states %>%
+  dplyr::mutate(
+    state_abbreviation = toupper(
+      trimws(
+        sub(
+          "^PII State:\\s*",
+          "",
+          as.character(state),
+          ignore.case = TRUE
+        )
+      )
+    )
+  ) %>%
+  dplyr::left_join(
+    state_region_lookup,
+    by = "state_abbreviation"
+  ) %>%
+  dplyr::select(
+    person_id,
+    state_abbreviation,
+    census_region
+  )
+
+#attach census region to existing-Olink sampling frame
+subcohort_frame_region <- subcohort_frame %>%
+  dplyr::filter(
+    exposure_tertile %in% c("High", "Middle", "Low")
+  ) %>%
+  dplyr::left_join(
+    participant_region_lookup,
+    by = "person_id"
+  )
+
+#inspect geographic coverage before excluding unmatched regions
+region_coverage <- subcohort_frame_region %>%
+  dplyr::summarise(
+    n_eligible = dplyr::n(),
+    n_with_region = sum(!is.na(census_region)),
+    n_missing_region = sum(is.na(census_region))
+  )
+
+print(region_coverage)
+
+#examine unmatched geographic codes
+unmatched_state_codes <- subcohort_frame_region %>%
+  dplyr::filter(is.na(census_region)) %>%
+  dplyr::distinct(state_abbreviation) %>%
+  dplyr::arrange(state_abbreviation)
+
+print(unmatched_state_codes, n = Inf)
+
+#restrict regional sampling frame to 4 census regions
+#participants without a valid census-region assignment remain
+#in the original subcohort_frame
+valid_regions <- c("Northeast", "Midwest", "South", "West")
+
+subcohort_frame_region <- subcohort_frame_region %>%
+  dplyr::filter(
+    census_region %in% valid_regions
+  )
+
+#inspect final census-region distribution
+region_distribution <- subcohort_frame_region %>%
+  dplyr::count(
+    census_region,
+    name = "n_participants"
+  ) %>%
+  dplyr::arrange(census_region)
+
+print(region_distribution, n = Inf)
+
+#validate final region-stratified sampling frame
+region_frame_check <- subcohort_frame_region %>%
+  dplyr::summarise(
+    n_participants = dplyr::n(),
+    n_unique_participants = dplyr::n_distinct(person_id),
+    n_missing_region = sum(is.na(census_region)),
+    n_regions = dplyr::n_distinct(census_region)
+  )
+
+print(region_frame_check)
+
+stopifnot(
+  nrow(subcohort_frame_region) == 5028L,
+  dplyr::n_distinct(subcohort_frame_region$person_id) == 5028L,
+  all(subcohort_frame_region$census_region %in% valid_regions),
+  dplyr::n_distinct(subcohort_frame_region$census_region) == 4L
+)
+
+message("Census-region sampling frame validated.")
+
+```
+
+```{r}
+
+#restrict census-region-stratified sampling frame to participants assigned to 
+#one of the four Census regions; 2 participants have geographic codes outside the
+#four-region classification (GU and MH)
+#they remain in the original eligible Olink cohort
+
+subcohort_frame_region <- subcohort_frame_region %>%
+  dplyr::filter(!is.na(census_region))
+
+stopifnot(
+  nrow(subcohort_frame_region) == 5028L,
+  dplyr::n_distinct(subcohort_frame_region$person_id) == 5028L,
+  all(
+    subcohort_frame_region$census_region %in%
+      c("Northeast", "Midwest", "South", "West")
+  )
+)
+
+```
+
+Census region was assigned using state-of-residence information from the All of Us `person_ext` table and the U.S. Census region classification implemented through base R. Of 5,030 eligible participants with existing Olink proteomics and assigned ZIP3 drinking-water PFAS exposure tertiles, 5,028 (99.96%) were assigned to one of the four Census regions. Two participants with geographic codes outside the four-region classification (Guam and the Marshall Islands) were excluded from the region-stratified sampling frame but retained in the underlying eligible cohort. The final subcohort will be selected from the remaining 5,028 participants, stratified by PFAS exposure tertile and Census region.
+
+### Determine regional sampling allocations
+
+Within each PFAS exposure tertile, the target sample is distributed proportionally across Census regions according to the number of eligible participants. The largest-remainder method converts proportional allocations to integers while preserving the exact X01 exposure quotas.
+
+```{r section7_region_allocation}
+
+valid_regions <- c(
+  "Northeast", "Midwest", "South", "West"
+)
+
+exposure_targets <- tibble::tibble(
+  exposure_tertile = c("High", "Middle", "Low"),
+  target_n = c(500L, 250L, 250L)
+)
+
+region_cells <- subcohort_frame_region %>%
+  dplyr::count(
+    exposure_tertile,
+    census_region,
+    name = "n_available"
+  ) %>%
+  tidyr::complete(
+    exposure_tertile = exposure_targets$exposure_tertile,
+    census_region = valid_regions,
+    fill = list(n_available = 0L)
+  ) %>%
+  dplyr::left_join(
+    exposure_targets,
+    by = "exposure_tertile"
+  ) %>%
+  dplyr::group_by(exposure_tertile) %>%
+  dplyr::mutate(
+    n_tertile = sum(n_available),
+    expected_n = target_n * n_available / n_tertile,
+    base_n = floor(expected_n),
+    remainder = expected_n - base_n
+  ) %>%
+  dplyr::arrange(
+    dplyr::desc(remainder),
+    census_region,
+    .by_group = TRUE
+  ) %>%
+  dplyr::mutate(
+    additional_n = as.integer(
+      dplyr::row_number() <=
+        dplyr::first(target_n) - sum(base_n)
+    ),
+    sample_n = as.integer(base_n + additional_n)
+  ) %>%
+  dplyr::ungroup()
+
+allocation_check <- region_cells %>%
+  dplyr::group_by(exposure_tertile) %>%
+  dplyr::summarise(
+    target_n = dplyr::first(target_n),
+    allocated_n = sum(sample_n),
+    feasible = all(sample_n <= n_available),
+    .groups = "drop"
+  )
+
+print(allocation_check)
+
+stopifnot(
+  all(allocation_check$feasible),
+  all(allocation_check$target_n ==
+        allocation_check$allocated_n),
+  sum(region_cells$sample_n) == 1000L
+)
+
+#retain stratum-specific selection probabilities for subsequent design-weighted analyses
+region_cells <- region_cells %>%
+  dplyr::mutate(
+    selection_probability = dplyr::if_else(
+      n_available > 0,
+      sample_n / n_available,
+      NA_real_
+    ),
+    sampling_weight = dplyr::if_else(
+      sample_n > 0,
+      n_available / sample_n,
+      NA_real_
+    )
+  )
+
+```
+
+### Select the 1,000-person subcohort
+
+Participants will be selected randomly without replacement within each PFAS exposure-tertile and Census-region stratum. A fixed seed ensures that the selection is reproducible.
+
+```{r section7_select_subcohort}
+
+#fixed random seed for reproducible subcohort selection
+set.seed(20261109)
+
+subcohort_selected <- subcohort_frame_region %>%
+  dplyr::left_join(
+    region_cells %>%
+      dplyr::select(
+        exposure_tertile,
+        census_region,
+        sample_n,
+        selection_probability,
+        sampling_weight
+      ),
+    by = c("exposure_tertile", "census_region")
+  ) %>%
+  dplyr::arrange(person_id) %>%
+  dplyr::group_by(
+    exposure_tertile,
+    census_region
+  ) %>%
+  dplyr::mutate(
+    random_order = stats::runif(dplyr::n())
+  ) %>%
+  dplyr::arrange(
+    random_order,
+    .by_group = TRUE
+  ) %>%
+  dplyr::filter(
+    dplyr::row_number() <= dplyr::first(sample_n)
+  ) %>%
+  dplyr::ungroup() %>%
+  dplyr::select(
+    -random_order,
+    -sample_n
+  ) %>%
+  dplyr::arrange(person_id)
+
+#confirm 1,000 unique participants selected
+stopifnot(
+  nrow(subcohort_selected) == 1000L,
+  dplyr::n_distinct(subcohort_selected$person_id) == 1000L
+)
+
+message("Subcohort selection completed successfully.")
+
+```
+
+### Validate the selected subcohort
+
+The final selection must contain exactly 1,000 unique participants, all with existing Olink proteomics and valid PFAS exposure assignments. Exposure quotas must match the X01 targets, and regional counts must match the calculated allocations.
+
+Incident autoimmune disease cases are not excluded. Their overlap with the subcohort will be documented for subsequent reconciliation with the separately selected case sample.
+
+```{r section7_validate_subcohort}
+
+stopifnot(
+  nrow(subcohort_selected) == 1000L,
+  dplyr::n_distinct(subcohort_selected$person_id) == 1000L,
+  all(subcohort_selected$has_existing_olink),
+  all(!is.na(subcohort_selected$census_region)),
+  all(!is.na(subcohort_selected$exposure_tertile)),
+  all(
+    subcohort_selected$person_id %in%
+      subcohort_frame$person_id
+  )
+)
+
+subcohort_exposure_check <- subcohort_selected %>%
+  dplyr::count(
+    exposure_tertile,
+    name = "n_selected"
+  ) %>%
+  dplyr::right_join(
+    exposure_targets,
+    by = "exposure_tertile"
+  ) %>%
+  dplyr::mutate(
+    n_selected = dplyr::coalesce(n_selected, 0L),
+    valid = n_selected == target_n
+  )
+
+print(subcohort_exposure_check)
+
+stopifnot(all(subcohort_exposure_check$valid))
+
+subcohort_region_check <- subcohort_selected %>%
+  dplyr::count(
+    exposure_tertile,
+    census_region,
+    name = "n_selected"
+  ) %>%
+  dplyr::right_join(
+    region_cells %>%
+      dplyr::select(
+        exposure_tertile,
+        census_region,
+        sample_n
+      ),
+    by = c("exposure_tertile", "census_region")
+  ) %>%
+  dplyr::mutate(
+    n_selected = dplyr::coalesce(n_selected, 0L),
+    valid = n_selected == sample_n
+  )
+
+stopifnot(all(subcohort_region_check$valid))
+
+subcohort_summary <- subcohort_selected %>%
+  dplyr::summarise(
+    n_selected = dplyr::n(),
+    n_existing_olink = sum(has_existing_olink),
+    n_incident_cases = sum(is_incident_case),
+    n_census_regions = dplyr::n_distinct(census_region)
+  )
+
+subcohort_summary_display <- subcohort_summary %>%
+  dplyr::mutate(
+    n_incident_cases = ifelse(
+      n_incident_cases >= 1 & n_incident_cases <= 20,
+      NA_integer_,
+      n_incident_cases
+    )
+  )
+
+print(subcohort_summary_display)
+
+message(
+  "Section 7 selection completed and validated."
+)
+
+```
+
+### Interpretation
+
+The resulting `subcohort_selected` object contains the 1,000 participants selected according to the proposed X01 design. All participants have existing Olink proteomics, and the selection preserves the specified PFAS exposure quotas and Census-region stratification.
+
+Participants who subsequently develop an eligible autoimmune disease remain in the subcohort. Any overlap between the subcohort and the 1,500 separately selected incident cases will be reconciled in Section 9.
+
+Stratum-specific sampling probabilities and inverse-probability weights are retained for subsequent analyses. The participant-level selection will remain within the All of Us Researcher Workbench.
+
+# X01 Incident-Case Sampling
+
+## Construct and validate the incident-case sampling frame
+
+The incident-case sampling frame comprises 4,080 unique participants meeting the X01 incident autoimmune disease definition. Disease membership is based on diagnoses occurring at least six months after serum collection.
+
+Crohn's disease and ulcerative colitis are combined into inflammatory bowel disease (IBD), yielding 19 disease groups. Participants may contribute to multiple disease groups and disease-system clusters.
+
+All participants with an eligible disease group containing fewer than 100 cases, and all incident cases with existing Olink proteomics, are flagged for mandatory inclusion. These groups are combined using unique participant identifiers to avoid double counting.
+
+```{r section8_case_sampling_frame}
+
+#one record per eligible incident case
+case_sampling_frame <- case_water |>
+  dplyr::mutate(
+    person_id = as.character(person_id),
+    has_existing_olink = person_id %in% proteomics_id_set,
+    in_subcohort = person_id %in%
+      as.character(subcohort_selected$person_id)
+  ) |>
+  dplyr::distinct(person_id, .keep_all = TRUE)
+
+#disease memberships meeting six-month incident criterion
+case_disease_memberships <- cluster_memberships |>
+  dplyr::mutate(
+    person_id = as.character(person_id),
+    disease_group = dplyr::if_else(
+      disease %in% c(
+        "Crohn's disease",
+        "Ulcerative colitis"
+      ),
+      "Inflammatory bowel disease",
+      disease
+    )
+  ) |>
+  dplyr::distinct(person_id, disease_group, cluster)
+
+#validate incident-case frame & disease definitions
+stopifnot(
+  nrow(case_sampling_frame) == 4080L,
+  dplyr::n_distinct(case_sampling_frame$person_id) == 4080L,
+  all(
+    case_disease_memberships$person_id %in%
+      case_sampling_frame$person_id
+  ),
+  dplyr::n_distinct(
+    case_disease_memberships$person_id
+  ) == 4080L,
+  dplyr::n_distinct(
+    case_disease_memberships$disease_group
+  ) == 19L,
+  sum(case_sampling_frame$has_existing_olink) == 99L,
+  !anyNA(case_disease_memberships$cluster)
+)
+
+#count unique eligible participants within each disease group
+case_disease_counts <- case_disease_memberships |>
+  dplyr::distinct(person_id, disease_group) |>
+  dplyr::count(
+    disease_group,
+    name = "n_eligible_cases"
+  ) |>
+  dplyr::mutate(
+    rare_disease_group = n_eligible_cases < 100L
+  ) |>
+  dplyr::arrange(n_eligible_cases)
+
+#ID all participants belonging to a rare disease group
+rare_case_ids <- case_disease_memberships |>
+  dplyr::inner_join(
+    case_disease_counts |>
+      dplyr::filter(rare_disease_group) |>
+      dplyr::select(disease_group),
+    by = "disease_group"
+  ) |>
+  dplyr::distinct(person_id) |>
+  dplyr::pull(person_id)
+
+#flag mandatory inclusion without removing overlapping cases
+case_sampling_frame <- case_sampling_frame |>
+  dplyr::mutate(
+    has_rare_disease = person_id %in% rare_case_ids,
+    mandatory_case = has_rare_disease | has_existing_olink
+  )
+
+#validate mandatory inclusion set
+stopifnot(
+  !anyNA(case_sampling_frame$mandatory_case),
+  all(
+    case_sampling_frame$has_existing_olink <=
+      case_sampling_frame$mandatory_case
+  ),
+  all(
+    case_sampling_frame$has_rare_disease <=
+      case_sampling_frame$mandatory_case
+  ),
+  sum(case_sampling_frame$mandatory_case) <= 1500L
+)
+
+case_disease_counts_display <- case_disease_counts |>
+  dplyr::mutate(
+    n_eligible_cases = dplyr::if_else(
+      n_eligible_cases >= 1L &
+        n_eligible_cases <= 20L,
+      NA_integer_,
+      n_eligible_cases
+    )
+  )
+
+print(
+  case_disease_counts_display,
+  n = Inf,
+  width = Inf
+)
+
+#internal sampling diagnostics
+mandatory_case_summary <- case_sampling_frame |>
+  dplyr::summarise(
+    n_eligible = dplyr::n(),
+    n_existing_olink = sum(has_existing_olink),
+    n_rare_disease = sum(has_rare_disease),
+    n_mandatory = sum(mandatory_case),
+    n_remaining_slots = 1500L - n_mandatory
+  )
+
+mandatory_case_summary_display <- mandatory_case_summary |>
+  dplyr::mutate(
+    dplyr::across(
+      c(n_rare_disease, n_mandatory, n_remaining_slots),
+      ~ dplyr::if_else(
+        .x >= 1L & .x <= 20L,
+        NA_integer_,
+        .x
+      )
+    )
+  )
+
+print(mandatory_case_summary_display)
+
+message("Section 8.1 sampling frame validated.")
+
+```
+
+## Allocate and select the incident-case sample
+
+The X01 incident-case sample will include 1,500 unique participants selected from the 4,080 eligible incident autoimmune disease cases identified in Section 8.1. Of these, 477 participants are designated for mandatory inclusion because they have an autoimmune disease represented by fewer than 100 eligible cases and/or have existing Olink proteomics data. The remaining 1,023 participants will be selected through stratified random sampling.
+
+Because participants may have multiple autoimmune diagnoses, each participant will be assigned to a single primary disease group for sampling purposes. For participants with multiple eligible diagnoses, the least prevalent disease group will be prioritized. All disease memberships will be retained for subsequent disease-specific and disease-system analyses.
+
+The 1,023 additional sampling slots will be allocated proportionally across primary disease groups according to the number of available nonmandatory cases, using the largest-remainder method. Participants will then be randomly selected without replacement within each stratum using a fixed random seed to ensure reproducibility.
+
+Mandatory cases will have a selection probability of 1. Stratum-specific selection probabilities and inverse-probability sampling weights will be calculated for the remaining cases. These represent case-sampling weights and will be reconciled with the independently selected subcohort during subsequent case-cohort analysis preparation.
+
+The resulting sample will contain exactly 1,500 unique incident cases, including all 99 cases with existing Olink proteomics. Selection of the additional 400 cases for new Olink proteomics will be addressed separately in Section 8.3.
+
+```{r section8_allocate_select_cases}
+
+#target incident-case sample
+target_case_n <- 1500L
+
+#assign each participant one primary disease stratum for sampling
+#for participants with multiple diseases, prioritize the disease
+#with the smallest number of eligible cases
+#all original disease memberships remain unchanged
+
+case_primary_disease <- case_disease_memberships %>%
+  dplyr::distinct(person_id, disease_group) %>%
+  dplyr::left_join(
+    case_disease_counts %>%
+      dplyr::select(disease_group, n_eligible_cases),
+    by = "disease_group"
+  ) %>%
+  dplyr::arrange(
+    person_id,
+    n_eligible_cases,
+    disease_group
+  ) %>%
+  dplyr::group_by(person_id) %>%
+  dplyr::slice_head(n = 1) %>%
+  dplyr::ungroup() %>%
+  dplyr::rename(
+    primary_disease_group = disease_group
+  ) %>%
+  dplyr::select(
+    person_id,
+    primary_disease_group
+  )
+
+#attach primary sampling stratum
+case_sampling_frame <- case_sampling_frame %>%
+  dplyr::left_join(
+    case_primary_disease,
+    by = "person_id"
+  )
+
+stopifnot(
+  nrow(case_sampling_frame) == 4080L,
+  !anyNA(case_sampling_frame$primary_disease_group),
+  dplyr::n_distinct(case_sampling_frame$person_id) == 4080L
+)
+
+#separate mandatory and nonmandatory cases
+mandatory_cases <- case_sampling_frame %>%
+  dplyr::filter(mandatory_case)
+
+nonmandatory_cases <- case_sampling_frame %>%
+  dplyr::filter(!mandatory_case)
+
+n_additional_cases <- target_case_n - nrow(mandatory_cases)
+
+stopifnot(
+  nrow(mandatory_cases) == 477L,
+  nrow(nonmandatory_cases) == 3603L,
+  n_additional_cases == 1023L
+)
+
+#count available nonmandatory cases within primary disease strata
+case_stratum_allocation <- nonmandatory_cases %>%
+  dplyr::count(
+    primary_disease_group,
+    name = "n_available"
+  ) %>%
+  dplyr::arrange(primary_disease_group)
+
+#proportional allocation using the largest-remainder method
+case_stratum_allocation <- case_stratum_allocation %>%
+  dplyr::mutate(
+    exact_allocation = n_additional_cases *
+      n_available / sum(n_available),
+    n_allocated = as.integer(floor(exact_allocation)),
+    remainder = exact_allocation - n_allocated
+  )
+
+remaining_slots <- n_additional_cases -
+  sum(case_stratum_allocation$n_allocated)
+
+if (remaining_slots > 0L) {
+  remainder_order <- order(
+    -case_stratum_allocation$remainder,
+    case_stratum_allocation$primary_disease_group
+  )
+
+  case_stratum_allocation$n_allocated[
+    remainder_order[seq_len(remaining_slots)]
+  ] <- case_stratum_allocation$n_allocated[
+    remainder_order[seq_len(remaining_slots)]
+  ] + 1L
+}
+
+#calculate stratum-specific selection probabilities
+case_stratum_allocation <- case_stratum_allocation %>%
+  dplyr::mutate(
+    selection_probability = n_allocated / n_available
+  )
+
+stopifnot(
+  sum(case_stratum_allocation$n_allocated) ==
+    n_additional_cases,
+  all(
+    case_stratum_allocation$n_allocated <=
+      case_stratum_allocation$n_available
+  ),
+  all(case_stratum_allocation$n_allocated >= 0L)
+)
+
+#select additional cases reproducibly within primary disease strata
+set.seed(20261109)
+
+additional_cases <- nonmandatory_cases %>%
+  dplyr::left_join(
+    case_stratum_allocation %>%
+      dplyr::select(
+        primary_disease_group,
+        n_allocated,
+        selection_probability
+      ),
+    by = "primary_disease_group"
+  ) %>%
+  dplyr::arrange(primary_disease_group, person_id) %>%
+  dplyr::group_by(primary_disease_group) %>%
+  dplyr::group_modify(
+    ~ .x[
+      sample.int(
+        nrow(.x),
+        size = .x$n_allocated[1],
+        replace = FALSE
+      ),
+      ,
+      drop = FALSE
+    ]
+  ) %>%
+  dplyr::ungroup() %>%
+  dplyr::select(-n_allocated)
+
+#mandatory cases have inclusion probability 1
+mandatory_cases <- mandatory_cases %>%
+  dplyr::mutate(
+    selection_probability = 1
+  )
+
+#combine mandatory and additional cases
+case_sample_selected <- dplyr::bind_rows(
+  mandatory_cases,
+  additional_cases
+) %>%
+  dplyr::mutate(
+    case_selection_weight = 1 / selection_probability,
+    case_selection_type = dplyr::if_else(
+      mandatory_case,
+      "Mandatory",
+      "Stratified random"
+    )
+  ) %>%
+  dplyr::arrange(person_id)
+
+#validate selected sample
+stopifnot(
+  nrow(additional_cases) == 1023L,
+  nrow(case_sample_selected) == 1500L,
+  dplyr::n_distinct(case_sample_selected$person_id) == 1500L,
+  all(mandatory_cases$person_id %in%
+        case_sample_selected$person_id),
+  all(case_sample_selected$selection_probability > 0),
+  all(case_sample_selected$selection_probability <= 1)
+)
+
+#verify that selected counts match stratum allocations
+case_allocation_check <- additional_cases %>%
+  dplyr::count(
+    primary_disease_group,
+    name = "n_selected"
+  ) %>%
+  dplyr::right_join(
+    case_stratum_allocation %>%
+      dplyr::select(
+        primary_disease_group,
+        n_available,
+        n_allocated
+      ),
+    by = "primary_disease_group"
+  ) %>%
+  dplyr::mutate(
+    n_selected = dplyr::coalesce(n_selected, 0L),
+    allocation_matches = n_selected == n_allocated
+  )
+
+stopifnot(
+  all(case_allocation_check$allocation_matches)
+)
+
+#sampling allocation
+case_allocation_display <- case_allocation_check %>%
+  dplyr::mutate(
+    dplyr::across(
+      c(n_available, n_allocated, n_selected),
+      ~ dplyr::if_else(
+        dplyr::between(.x, 1L, 20L),
+        NA_integer_,
+        .x
+      )
+    )
+  )
+
+print(case_allocation_display, n = Inf, width = Inf)
+
+#final sample summary
+case_sample_summary <- case_sample_selected %>%
+  dplyr::summarise(
+    n_selected = dplyr::n(),
+    n_unique = dplyr::n_distinct(person_id),
+    n_mandatory = sum(mandatory_case),
+    n_random = sum(!mandatory_case),
+    n_existing_olink = sum(has_existing_olink),
+    n_without_existing_olink = sum(!has_existing_olink)
+  )
+
+print(case_sample_summary)
+
+message("Section 8.2: 1,500 unique incident cases selected and validated.")
+
+```
+
+## Assess eligibility and stratification for new Olink proteomics
+
+Of the 1,500 incident autoimmune disease cases selected in Section 8.2, 99 have existing Olink proteomics data. The remaining 1,401 cases constitute the eligible sampling frame for selecting 400 participants for new Olink Explore HT proteomics.
+
+New Olink selection will be stratified by autoimmune disease-system cluster and ZIP3 drinking-water PFAS exposure tertile. Because participants may have diagnoses belonging to multiple disease-system clusters, cluster membership will first be examined at the participant level. Participants with multiple cluster memberships will be assigned one primary sampling cluster using their primary disease group from Section 8.2, while retaining all cluster memberships for subsequent analyses.
+
+The distribution of eligible cases across disease-system clusters and PFAS exposure tertiles will be evaluated before determining sampling allocations. Participants with missing PFAS exposure assignments will be retained in the diagnostic sampling frame and evaluated separately rather than automatically excluded.
+
+This subsection establishes the available sampling strata and evaluates their sizes. Selection of the 400 participants will occur after these diagnostics are reviewed.
+
+```{r section8_olink_sampling_diagnostics}
+
+#eligible cases for new Olink proteomics
+new_olink_frame <- case_sample_selected %>%
+  dplyr::filter(!has_existing_olink)
+
+stopifnot(
+  nrow(new_olink_frame) == 1401L,
+  dplyr::n_distinct(new_olink_frame$person_id) == 1401L,
+  !any(new_olink_frame$has_existing_olink)
+)
+
+#examine disease-system cluster definitions
+cluster_definitions <- case_disease_memberships %>%
+  dplyr::distinct(
+    disease_group,
+    cluster
+  ) %>%
+  dplyr::arrange(
+    cluster,
+    disease_group
+  )
+
+print(cluster_definitions, n = Inf)
+
+#count distinct cluster memberships per eligible participant
+new_olink_cluster_memberships <- case_disease_memberships %>%
+  dplyr::semi_join(
+    new_olink_frame,
+    by = "person_id"
+  ) %>%
+  dplyr::distinct(
+    person_id,
+    cluster
+  )
+
+cluster_overlap_summary <- new_olink_cluster_memberships %>%
+  dplyr::count(
+    person_id,
+    name = "n_clusters"
+  ) %>%
+  dplyr::count(
+    n_clusters,
+    name = "n_participants"
+  ) %>%
+  dplyr::arrange(n_clusters)
+
+cluster_overlap_display <- cluster_overlap_summary %>%
+  dplyr::mutate(
+    n_participants = dplyr::if_else(
+      dplyr::between(n_participants, 1L, 20L),
+      "≤20",
+      as.character(n_participants)
+    )
+  )
+
+print(cluster_overlap_display, n = Inf)
+
+#assign primary sampling cluster based on primary
+#disease group established in Section 8.2.
+
+primary_cluster_lookup <- case_disease_memberships %>%
+  dplyr::distinct(
+    disease_group,
+    cluster
+  )
+
+primary_cluster_mapping_check <- primary_cluster_lookup %>%
+  dplyr::count(
+    disease_group,
+    name = "n_clusters"
+  )
+
+print(primary_cluster_mapping_check, n = Inf)
+
+stopifnot(
+  all(primary_cluster_mapping_check$n_clusters == 1L)
+)
+
+new_olink_frame <- new_olink_frame %>%
+  dplyr::left_join(
+    primary_cluster_lookup %>%
+      dplyr::rename(
+        primary_disease_group = disease_group,
+        primary_cluster = cluster
+      ),
+    by = "primary_disease_group"
+  )
+
+stopifnot(
+  nrow(new_olink_frame) == 1401L,
+  dplyr::n_distinct(new_olink_frame$person_id) == 1401L,
+  !anyNA(new_olink_frame$primary_cluster)
+)
+
+#standardize PFAS exposure strata while retaining
+#missing assignments as a separate diagnostic category.
+
+new_olink_frame <- new_olink_frame %>%
+  dplyr::mutate(
+    pfas_sampling_stratum = dplyr::if_else(
+      is.na(exposure_tertile) |
+        !exposure_tertile %in% c("High", "Middle", "Low"),
+      "Missing",
+      as.character(exposure_tertile)
+    )
+  )
+
+#distribution of eligible cases by PFAS exposure
+pfas_eligibility <- new_olink_frame %>%
+  dplyr::count(
+    pfas_sampling_stratum,
+    name = "n_available"
+  ) %>%
+  dplyr::arrange(pfas_sampling_stratum)
+
+#distribution by primary disease-system cluster
+cluster_eligibility <- new_olink_frame %>%
+  dplyr::count(
+    primary_cluster,
+    name = "n_available"
+  ) %>%
+  dplyr::arrange(primary_cluster)
+
+#cross-classified cluster × PFAS exposure sampling strata
+new_olink_strata <- new_olink_frame %>%
+  dplyr::count(
+    primary_cluster,
+    pfas_sampling_stratum,
+    name = "n_available"
+  ) %>%
+  dplyr::arrange(
+    primary_cluster,
+    pfas_sampling_stratum
+  )
+
+suppress_small_counts <- function(data) {
+  data %>%
+    dplyr::mutate(
+      n_available = dplyr::if_else(
+        dplyr::between(n_available, 1L, 20L),
+        "≤20",
+        as.character(n_available)
+      )
+    )
+}
+
+print(
+  suppress_small_counts(pfas_eligibility),
+  n = Inf
+)
+
+print(
+  suppress_small_counts(cluster_eligibility),
+  n = Inf
+)
+
+print(
+  suppress_small_counts(new_olink_strata),
+  n = Inf,
+  width = Inf
+)
+
+#validate diagnostic sampling frame
+new_olink_diagnostic_check <- new_olink_frame %>%
+  dplyr::summarise(
+    n_eligible = dplyr::n(),
+    n_unique = dplyr::n_distinct(person_id),
+    n_clusters = dplyr::n_distinct(primary_cluster),
+    n_missing_cluster = sum(is.na(primary_cluster)),
+    n_missing_pfas = sum(
+      pfas_sampling_stratum == "Missing"
+    )
+  )
+
+new_olink_diagnostic_display <- new_olink_diagnostic_check %>%
+  dplyr::mutate(
+    dplyr::across(
+      c(n_missing_cluster, n_missing_pfas),
+      ~ dplyr::if_else(
+        dplyr::between(.x, 1L, 20L),
+        "≤20",
+        as.character(.x)
+      )
+    )
+  )
+
+print(new_olink_diagnostic_display)
+
+stopifnot(
+  nrow(new_olink_frame) == 1401L,
+  sum(pfas_eligibility$n_available) == 1401L,
+  sum(cluster_eligibility$n_available) == 1401L,
+  sum(new_olink_strata$n_available) == 1401L,
+  new_olink_diagnostic_check$n_missing_cluster == 0L
+)
+
+message("Section 8.3 eligibility and stratification diagnostics validated.")
+
+```
+
+## Select cases for new Olink proteomics
+
+Following the eligibility and stratification diagnostics in Section 8.3, 400 unique incident autoimmune disease cases will be selected for new Olink Explore HT proteomics from the 1,359 selected cases without existing Olink data who have an assigned ZIP3 drinking-water PFAS exposure tertile.
+
+To support comparisons of proteomic profiles across the drinking-water PFAS exposure gradient, the 400 samples will be allocated approximately equally across exposure tertiles: 134 High, 133 Middle, and 133 Low. Within each exposure tertile, samples will be allocated proportionally across the five primary autoimmune disease-system clusters using the largest-remainder method.
+
+Participants will be randomly selected without replacement within each disease-system cluster × PFAS exposure stratum using a fixed random seed. Stratum-specific selection probabilities and inverse-probability sampling weights will be calculated to account for the disproportionate allocation across exposure tertiles.
+
+Participants with missing drinking-water PFAS exposure assignments will remain eligible for the broader 1,500-case sample but will not be selected for new Olink proteomics. All autoimmune disease memberships will be retained for subsequent analyses.
+
+The resulting 400 participants will be a subset of the 1,500 incident cases selected in Section 8.2, with no overlap with the 99 cases who already have Olink proteomics data.
+
+```{r section8_select_new_olink}
+
+#target new-Olink allocation by drinking-water PFAS tertile
+pfas_targets <- tibble::tibble(
+  pfas_sampling_stratum = c("High", "Middle", "Low"),
+  n_target = c(134L, 133L, 133L)
+)
+
+#restrict new-Olink eligibility to participants with an assigned drinking-water PFAS exposure tertile
+new_olink_frame_complete <- new_olink_frame %>%
+  dplyr::filter(
+    pfas_sampling_stratum %in% c("High", "Middle", "Low")
+  )
+
+stopifnot(
+  nrow(new_olink_frame_complete) == 1359L,
+  dplyr::n_distinct(
+    new_olink_frame_complete$person_id
+  ) == 1359L,
+  !any(new_olink_frame_complete$has_existing_olink),
+  !anyNA(new_olink_frame_complete$primary_cluster)
+)
+
+#determine available cases in each cluster × PFAS stratum
+new_olink_allocation <- new_olink_frame_complete %>%
+  dplyr::count(
+    pfas_sampling_stratum,
+    primary_cluster,
+    name = "n_available"
+  ) %>%
+  dplyr::left_join(
+    pfas_targets,
+    by = "pfas_sampling_stratum"
+  ) %>%
+  dplyr::group_by(pfas_sampling_stratum) %>%
+  dplyr::mutate(
+    exact_allocation = n_target *
+      n_available / sum(n_available),
+    n_allocated = as.integer(floor(exact_allocation)),
+    remainder = exact_allocation - n_allocated
+  ) %>%
+  dplyr::ungroup()
+
+#distribute remaining slots within each exposure tertile using the largest-remainder method
+for (tertile in pfas_targets$pfas_sampling_stratum) {
+
+  idx <- which(
+    new_olink_allocation$pfas_sampling_stratum == tertile
+  )
+
+  target <- pfas_targets$n_target[
+    match(tertile, pfas_targets$pfas_sampling_stratum)
+  ]
+
+  remaining_slots <- target -
+    sum(new_olink_allocation$n_allocated[idx])
+
+  if (remaining_slots > 0L) {
+
+    remainder_order <- idx[
+      order(
+        -new_olink_allocation$remainder[idx],
+        new_olink_allocation$primary_cluster[idx]
+      )
+    ]
+
+    selected_indices <- remainder_order[
+      seq_len(remaining_slots)
+    ]
+
+    new_olink_allocation$n_allocated[
+      selected_indices
+    ] <- new_olink_allocation$n_allocated[
+      selected_indices
+    ] + 1L
+  }
+}
+
+#calculate new-Olink selection probabilities for each cluster × PFAS exposure stratum
+#keep distinct from Section 8.2 case-selection probabilities
+new_olink_allocation <- new_olink_allocation %>%
+  dplyr::mutate(
+    new_olink_selection_probability = n_allocated / n_available
+  )
+
+#validate exposure-tertile targets & stratum capacity
+allocation_target_check <- new_olink_allocation %>%
+  dplyr::group_by(pfas_sampling_stratum) %>%
+  dplyr::summarise(
+    n_allocated = sum(n_allocated),
+    .groups = "drop"
+  ) %>%
+  dplyr::left_join(
+    pfas_targets,
+    by = "pfas_sampling_stratum"
+  )
+
+stopifnot(
+  sum(new_olink_allocation$n_allocated) == 400L,
+  all(
+    allocation_target_check$n_allocated ==
+      allocation_target_check$n_target
+  ),
+  all(
+    new_olink_allocation$n_allocated <=
+      new_olink_allocation$n_available
+  ),
+  all(new_olink_allocation$n_allocated > 0L),
+  all(
+    new_olink_allocation$new_olink_selection_probability > 0
+  ),
+  all(
+    new_olink_allocation$new_olink_selection_probability <= 1
+  )
+)
+
+#stratified random selection
+set.seed(20261110)
+
+new_olink_selected <- new_olink_frame_complete %>%
+  dplyr::left_join(
+    new_olink_allocation %>%
+      dplyr::select(
+        primary_cluster,
+        pfas_sampling_stratum,
+        n_allocated,
+        new_olink_selection_probability
+      ),
+    by = c(
+      "primary_cluster",
+      "pfas_sampling_stratum"
+    )
+  ) %>%
+  dplyr::arrange(
+    pfas_sampling_stratum,
+    primary_cluster,
+    person_id
+  ) %>%
+  dplyr::group_by(
+    pfas_sampling_stratum,
+    primary_cluster
+  ) %>%
+  dplyr::group_modify(
+    ~ .x[
+      sample.int(
+        nrow(.x),
+        size = .x$n_allocated[1],
+        replace = FALSE
+      ),
+      ,
+      drop = FALSE
+    ]
+  ) %>%
+  dplyr::ungroup() %>%
+  dplyr::select(-n_allocated) %>%
+  dplyr::mutate(
+    new_olink_sampling_weight = 1 /
+      new_olink_selection_probability
+  ) %>%
+  dplyr::arrange(person_id)
+
+#validate 400 selected participants
+stopifnot(
+  nrow(new_olink_selected) == 400L,
+  dplyr::n_distinct(new_olink_selected$person_id) == 400L,
+  all(
+    new_olink_selected$person_id %in%
+      case_sample_selected$person_id
+  ),
+  !any(new_olink_selected$has_existing_olink),
+  all(
+    new_olink_selected$pfas_sampling_stratum %in%
+      c("High", "Middle", "Low")
+  ),
+  all(
+    new_olink_selected$new_olink_selection_probability > 0
+  ),
+  all(
+    new_olink_selected$new_olink_selection_probability <= 1
+  )
+)
+
+#check selected counts against allocated counts
+new_olink_allocation_check <- new_olink_selected %>%
+  dplyr::count(
+    pfas_sampling_stratum,
+    primary_cluster,
+    name = "n_selected"
+  ) %>%
+  dplyr::right_join(
+    new_olink_allocation %>%
+      dplyr::select(
+        pfas_sampling_stratum,
+        primary_cluster,
+        n_available,
+        n_allocated
+      ),
+    by = c(
+      "pfas_sampling_stratum",
+      "primary_cluster"
+    )
+  ) %>%
+  dplyr::mutate(
+    n_selected = dplyr::coalesce(n_selected, 0L),
+    allocation_matches = n_selected == n_allocated
+  )
+
+stopifnot(
+  all(new_olink_allocation_check$allocation_matches)
+)
+
+#cluster × PFAS allocations
+new_olink_allocation_display <- new_olink_allocation_check %>%
+  dplyr::mutate(
+    dplyr::across(
+      c(n_available, n_allocated, n_selected),
+      ~ dplyr::if_else(
+        dplyr::between(.x, 1L, 20L),
+        "≤20",
+        as.character(.x)
+      )
+    )
+  )
+
+print(
+  new_olink_allocation_display,
+  n = Inf,
+  width = Inf
+)
+
+#validate final exposure-tertile distribution
+new_olink_tertile_check <- new_olink_selected %>%
+  dplyr::count(
+    pfas_sampling_stratum,
+    name = "n_selected"
+  ) %>%
+  dplyr::left_join(
+    pfas_targets,
+    by = "pfas_sampling_stratum"
+  ) %>%
+  dplyr::mutate(
+    target_matches = n_selected == n_target
+  )
+
+print(new_olink_tertile_check)
+
+stopifnot(
+  all(new_olink_tertile_check$target_matches)
+)
+
+#final sample summary
+new_olink_selection_summary <- new_olink_selected %>%
+  dplyr::summarise(
+    n_selected = dplyr::n(),
+    n_unique = dplyr::n_distinct(person_id),
+    n_existing_olink = sum(has_existing_olink),
+    n_clusters = dplyr::n_distinct(primary_cluster),
+    n_pfas_strata = dplyr::n_distinct(
+      pfas_sampling_stratum
+    )
+  )
+
+print(new_olink_selection_summary)
+
+message("Section 8.4: 400 new Olink cases selected and validated.")
+
+```
+
+# Reconcile the case-cohort and proteomics samples
+
+## Construct the final participant-level sampling roster
+
+The independently selected 1,000-person subcohort and the 1,500 incident-case sample will be reconciled using unique participant identifiers. Because the subcohort was selected independently of subsequent autoimmune disease status, participants may belong to both sampling components. These overlapping participants will retain both membership indicators and will be counted only once in the final participant roster.
+
+Existing Olink proteomics availability and selection for new Olink assays will also be reconciled. The subcohort consists of participants with existing Olink proteomics, while the incident-case sample includes 99 participants with existing Olink and 400 additional participants selected for new Olink assays. The remaining selected cases are not designated for Olink under the current sampling plan.
+
+The reconciliation will verify participant uniqueness, sample membership, case–subcohort overlap, and proteomics status. 
+
+```{r section9_reconcile_sampling_roster}
+
+#standardize participant IDs across sampling components
+subcohort_ids <- subcohort_selected %>%
+  dplyr::transmute(
+    person_id = as.character(person_id)
+  ) %>%
+  dplyr::distinct()
+
+selected_case_ids <- case_sample_selected %>%
+  dplyr::transmute(
+    person_id = as.character(person_id)
+  ) %>%
+  dplyr::distinct()
+
+new_olink_ids <- new_olink_selected %>%
+  dplyr::transmute(
+    person_id = as.character(person_id)
+  ) %>%
+  dplyr::distinct()
+
+#validate individual sampling components
+stopifnot(
+  nrow(subcohort_ids) == 1000L,
+  nrow(selected_case_ids) == 1500L,
+  nrow(new_olink_ids) == 400L,
+  all(new_olink_ids$person_id %in%
+        selected_case_ids$person_id)
+)
+
+#construct deduplicated participant-level roster
+sampling_roster <- dplyr::bind_rows(
+  subcohort_ids,
+  selected_case_ids
+) %>%
+  dplyr::distinct(person_id) %>%
+  dplyr::mutate(
+    in_subcohort = person_id %in% subcohort_ids$person_id,
+    in_case_sample = person_id %in% selected_case_ids$person_id,
+    in_both_samples = in_subcohort & in_case_sample,
+    has_existing_olink = person_id %in%
+      as.character(proteomics_id_set),
+    selected_new_olink = person_id %in%
+      new_olink_ids$person_id,
+    olink_available_or_requested =
+      has_existing_olink | selected_new_olink
+  ) %>%
+  dplyr::arrange(person_id)
+
+#calculate sample overlap & unique participant totals
+sampling_reconciliation <- sampling_roster %>%
+  dplyr::summarise(
+    n_unique_participants = dplyr::n(),
+    n_subcohort = sum(in_subcohort),
+    n_cases = sum(in_case_sample),
+    n_overlap = sum(in_both_samples),
+    n_subcohort_only = sum(
+      in_subcohort & !in_case_sample
+    ),
+    n_case_only = sum(
+      in_case_sample & !in_subcohort
+    )
+  )
+
+#validate case-cohort union
+stopifnot(
+  sampling_reconciliation$n_subcohort == 1000L,
+  sampling_reconciliation$n_cases == 1500L,
+  sampling_reconciliation$n_unique_participants ==
+    2500L - sampling_reconciliation$n_overlap,
+  dplyr::n_distinct(sampling_roster$person_id) ==
+    nrow(sampling_roster)
+)
+
+#validate existing & newly requested Olink status
+stopifnot(
+  all(
+    sampling_roster$has_existing_olink[
+      sampling_roster$in_subcohort
+    ]
+  ),
+  sum(
+    sampling_roster$has_existing_olink &
+      sampling_roster$in_case_sample
+  ) == 99L,
+  sum(sampling_roster$selected_new_olink) == 400L,
+  !any(
+    sampling_roster$has_existing_olink &
+      sampling_roster$selected_new_olink
+  ),
+  !any(
+    sampling_roster$in_subcohort &
+      sampling_roster$selected_new_olink
+  )
+)
+
+#summarize proteomics availability across unique roster
+proteomics_reconciliation <- sampling_roster %>%
+  dplyr::summarise(
+    n_existing_olink = sum(has_existing_olink),
+    n_new_olink = sum(selected_new_olink),
+    n_total_olink = sum(olink_available_or_requested),
+    n_without_olink = sum(
+      !olink_available_or_requested
+    )
+  )
+
+stopifnot(
+  proteomics_reconciliation$n_total_olink ==
+    proteomics_reconciliation$n_existing_olink +
+      proteomics_reconciliation$n_new_olink,
+  proteomics_reconciliation$n_total_olink +
+    proteomics_reconciliation$n_without_olink ==
+      nrow(sampling_roster)
+)
+
+#reconciliation summaries
+display_suppressed_counts <- function(data) {
+  data %>%
+    dplyr::mutate(
+      dplyr::across(
+        where(is.numeric),
+        ~ dplyr::if_else(
+          dplyr::between(.x, 1, 20),
+          "≤20",
+          as.character(.x)
+        )
+      )
+    )
+}
+
+print(
+  display_suppressed_counts(sampling_reconciliation),
+  width = Inf
+)
+
+print(
+  display_suppressed_counts(proteomics_reconciliation),
+  width = Inf
+)
+
+message("Section 9.1 sampling roster reconciled and validated.")
+
+```
+
+## Construct the final participant-level sampling and assay roster
+
+The reconciled participant roster will be linked to the full incident-case sampling frame, disease-group and disease-system memberships, drinking-water PFAS exposure strata, and sampling probabilities. Incident-case status will be defined independently of selection into the case sample, allowing incident cases identified within the independently sampled subcohort to be retained.
+
+The final roster will distinguish existing Olink measurements, newly requested Olink assays, and participants without Olink measurements under the current design. Original sampling probabilities and weights will be retained separately for the subcohort, incident-case sample, and new-Olink selection stages. No combined analysis weights will be calculated at this stage.
+
+```{r}
+
+#final participant-level sampling and assay roster
+
+#standardize incident-case identifiers from full case frame
+all_incident_case_ids <- case_sampling_frame %>%
+  dplyr::transmute(
+    person_id = as.character(person_id)
+  ) %>%
+  dplyr::distinct()
+
+stopifnot(
+  nrow(all_incident_case_ids) == 4080L
+)
+
+#prepare subcohort sampling information
+#retain probability/weight columns 
+subcohort_sampling_info <- subcohort_selected %>%
+  dplyr::mutate(person_id = as.character(person_id)) %>%
+  dplyr::select(
+    person_id,
+    dplyr::any_of(c(
+      "selection_probability",
+      "sampling_weight",
+      "subcohort_selection_probability",
+      "subcohort_sampling_weight"
+    ))
+  ) %>%
+  dplyr::rename_with(
+    ~ paste0("subcohort_", .x),
+    .cols = dplyr::any_of(c(
+      "selection_probability",
+      "sampling_weight"
+    ))
+  )
+
+#prepare case-sampling information
+case_sampling_info <- case_sample_selected %>%
+  dplyr::mutate(person_id = as.character(person_id)) %>%
+  dplyr::select(
+    person_id,
+    dplyr::any_of(c(
+      "primary_disease_group",
+      "selection_probability",
+      "case_selection_weight"
+    ))
+  ) %>%
+  dplyr::rename(
+    case_selection_probability = selection_probability
+  )
+
+#prepare new-Olink sampling information
+new_olink_sampling_info <- new_olink_selected %>%
+  dplyr::mutate(person_id = as.character(person_id)) %>%
+  dplyr::select(
+    person_id,
+    dplyr::any_of(c(
+      "primary_cluster",
+      "new_olink_selection_probability",
+      "new_olink_sampling_weight"
+    ))
+  ) %>%
+  dplyr::rename(
+    new_olink_primary_cluster = primary_cluster
+  )
+
+#construct participant-level disease membership summaries
+#retain all qualifying disease groups and clusters
+disease_membership_summary <- case_disease_memberships %>%
+  dplyr::mutate(person_id = as.character(person_id)) %>%
+  dplyr::group_by(person_id) %>%
+  dplyr::summarise(
+    n_disease_groups = dplyr::n_distinct(disease_group),
+    n_disease_clusters = dplyr::n_distinct(cluster),
+    disease_groups = paste(
+      sort(unique(disease_group)),
+      collapse = "; "
+    ),
+    disease_clusters = paste(
+      sort(unique(cluster)),
+      collapse = "; "
+    ),
+    .groups = "drop"
+  )
+
+#use complete eligible source population for exposure information
+#including subcohort members who are not cases.
+#exposure variable is expected to be exposure_tertile (e.g., Sections 8.3 and 8.4)
+
+stopifnot(
+  "exposure_tertile" %in% names(source_water)
+)
+
+source_exposure_info <- source_water %>%
+  dplyr::mutate(person_id = as.character(person_id)) %>%
+  dplyr::select(
+    person_id,
+    exposure_tertile
+  ) %>%
+  dplyr::distinct()
+
+#validate one exposure assignment per participant
+stopifnot(
+  !anyDuplicated(source_exposure_info$person_id)
+)
+
+#assemble the final roster
+final_sampling_roster <- sampling_roster %>%
+  dplyr::mutate(person_id = as.character(person_id)) %>%
+  dplyr::mutate(
+    is_incident_case = person_id %in%
+      all_incident_case_ids$person_id
+  ) %>%
+  dplyr::left_join(
+    source_exposure_info,
+    by = "person_id"
+  ) %>%
+  dplyr::left_join(
+    subcohort_sampling_info,
+    by = "person_id"
+  ) %>%
+  dplyr::left_join(
+    case_sampling_info,
+    by = "person_id"
+  ) %>%
+  dplyr::left_join(
+    new_olink_sampling_info,
+    by = "person_id"
+  ) %>%
+  dplyr::left_join(
+    disease_membership_summary,
+    by = "person_id"
+  ) %>%
+  dplyr::mutate(
+    pfas_sampling_stratum = dplyr::if_else(
+      is.na(exposure_tertile) |
+        !as.character(exposure_tertile) %in%
+          c("High", "Middle", "Low"),
+      "Missing",
+      as.character(exposure_tertile)
+    ),
+    olink_assay_status = dplyr::case_when(
+      has_existing_olink ~ "Existing Olink",
+      selected_new_olink ~ "New Olink requested",
+      TRUE ~ "No Olink planned"
+    ),
+    sampling_membership = dplyr::case_when(
+      in_both_samples ~ "Both",
+      in_subcohort ~ "Subcohort only",
+      in_case_sample ~ "Case sample only"
+    )
+  ) %>%
+  dplyr::arrange(person_id)
+
+#validate participant uniqueness and sample membership
+stopifnot(
+  nrow(final_sampling_roster) == 2480L,
+  dplyr::n_distinct(final_sampling_roster$person_id) ==
+    2480L,
+  sum(final_sampling_roster$in_subcohort) == 1000L,
+  sum(final_sampling_roster$in_case_sample) == 1500L,
+  sum(final_sampling_roster$selected_new_olink) == 400L,
+  sum(final_sampling_roster$has_existing_olink) == 1079L,
+  all(
+    final_sampling_roster$is_incident_case[
+      final_sampling_roster$in_case_sample
+    ]
+  ),
+  !any(
+    final_sampling_roster$has_existing_olink &
+      final_sampling_roster$selected_new_olink
+  )
+)
+
+#verify that disease memberships are assigned to incident cases only
+stopifnot(
+  !any(
+    !final_sampling_roster$is_incident_case &
+      !is.na(final_sampling_roster$n_disease_groups)
+  )
+)
+
+#verify new-Olink selection information is complete
+stopifnot(
+  all(
+    !is.na(
+      final_sampling_roster$new_olink_selection_probability[
+        final_sampling_roster$selected_new_olink
+      ]
+    )
+  ),
+  all(
+    !is.na(
+      final_sampling_roster$new_olink_sampling_weight[
+        final_sampling_roster$selected_new_olink
+      ]
+    )
+  )
+)
+
+#summarize final participant roster
+final_roster_check <- final_sampling_roster %>%
+  dplyr::summarise(
+    n_unique = dplyr::n(),
+    n_subcohort = sum(in_subcohort),
+    n_selected_cases = sum(in_case_sample),
+    n_incident_cases = sum(is_incident_case),
+    n_existing_olink = sum(has_existing_olink),
+    n_new_olink = sum(selected_new_olink),
+    n_without_olink = sum(
+      olink_assay_status == "No Olink planned"
+    ),
+    n_missing_exposure = sum(
+      pfas_sampling_stratum == "Missing"
+    )
+  )
+
+#sisplay without printing participant-level records
+print(
+  display_suppressed_counts(final_roster_check),
+  width = Inf
+)
+
+message("Section 9.2 final sampling roster constructed and validated.")
+
+```
+
+
+## Final sample flow and proteomics assay allocation
+
+The final study sample will be summarized across the eligible source population, incident autoimmune disease case frame, selected case sample, independently selected subcohort, and deduplicated participant roster.
+
+Proteomics allocation will distinguish participants with existing Olink measurements, participants selected for new Olink assays, and participants without Olink measurements planned under the current design. The new-Olink sample will also be evaluated by drinking-water PFAS exposure tertile and primary disease-system cluster.
+
+All counts will be derived from the finalized sampling objects. Participant overlap will be accounted for to prevent double-counting, and validation checks will confirm consistency with Sections 7-9.2. 
+
+```{r}
+
+#final sample flow and assay allocation
+
+#construct sample-flow summary
+
+sample_flow_summary <- tibble::tibble(
+  stage = c(
+    "Eligible source population",
+    "Incident autoimmune disease cases",
+    "Selected incident cases",
+    "Independently selected subcohort",
+    "Unique participants in final roster"
+  ),
+  n_participants = c(
+    dplyr::n_distinct(source_water$person_id),
+    dplyr::n_distinct(case_sampling_frame$person_id),
+    dplyr::n_distinct(case_sample_selected$person_id),
+    dplyr::n_distinct(subcohort_selected$person_id),
+    dplyr::n_distinct(final_sampling_roster$person_id)
+  )
+)
+
+#construct assay-allocation summary
+
+assay_allocation_summary <- final_sampling_roster %>%
+  dplyr::count(
+    olink_assay_status,
+    name = "n_participants"
+  ) %>%
+  dplyr::arrange(olink_assay_status)
+
+#summarize assay status within sampling components
+#overlapping participants are represented in both membership groups
+#(do not sum these rows)
+
+assay_by_component <- dplyr::bind_rows(
+  final_sampling_roster %>%
+    dplyr::filter(in_subcohort) %>%
+    dplyr::count(
+      olink_assay_status,
+      name = "n_participants"
+    ) %>%
+    dplyr::mutate(
+      sampling_component = "Subcohort"
+    ),
+
+  final_sampling_roster %>%
+    dplyr::filter(in_case_sample) %>%
+    dplyr::count(
+      olink_assay_status,
+      name = "n_participants"
+    ) %>%
+    dplyr::mutate(
+      sampling_component = "Selected cases"
+    )
+) %>%
+  dplyr::select(
+    sampling_component,
+    olink_assay_status,
+    n_participants
+  ) %>%
+  dplyr::arrange(
+    sampling_component,
+    olink_assay_status
+  )
+
+#new-Olink allocation by exposure tertile
+
+new_olink_pfas_summary <- final_sampling_roster %>%
+  dplyr::filter(selected_new_olink) %>%
+  dplyr::count(
+    pfas_sampling_stratum,
+    name = "n_participants"
+  ) %>%
+  dplyr::arrange(pfas_sampling_stratum)
+
+#new-Olink allocation by primary cluster
+
+new_olink_cluster_summary <- final_sampling_roster %>%
+  dplyr::filter(selected_new_olink) %>%
+  dplyr::count(
+    new_olink_primary_cluster,
+    name = "n_participants"
+  ) %>%
+  dplyr::arrange(new_olink_primary_cluster)
+
+#validate final sample flow
+
+stopifnot(
+  sample_flow_summary$n_participants[1] == 237075L,
+  sample_flow_summary$n_participants[2] == 4080L,
+  sample_flow_summary$n_participants[3] == 1500L,
+  sample_flow_summary$n_participants[4] == 1000L,
+  sample_flow_summary$n_participants[5] == 2480L
+)
+
+#validate assay allocation
+
+stopifnot(
+  sum(assay_allocation_summary$n_participants) == 2480L,
+  sum(
+    assay_allocation_summary$n_participants[
+      assay_allocation_summary$olink_assay_status ==
+        "Existing Olink"
+    ]
+  ) == 1079L,
+  sum(
+    assay_allocation_summary$n_participants[
+      assay_allocation_summary$olink_assay_status ==
+        "New Olink requested"
+    ]
+  ) == 400L,
+  sum(
+    assay_allocation_summary$n_participants[
+      assay_allocation_summary$olink_assay_status ==
+        "No Olink planned"
+    ]
+  ) == 1001L,
+  sum(assay_by_component$n_participants[
+    assay_by_component$sampling_component == "Subcohort"
+  ]) == 1000L,
+  sum(assay_by_component$n_participants[
+    assay_by_component$sampling_component == "Selected cases"
+  ]) == 1500L
+)
+
+#validate new-Olink exposure allocation
+
+expected_tertile_allocation <- tibble::tibble(
+  pfas_sampling_stratum = c("High", "Middle", "Low"),
+  n_expected = c(134L, 133L, 133L)
+)
+
+new_olink_pfas_check <- expected_tertile_allocation %>%
+  dplyr::left_join(
+    new_olink_pfas_summary,
+    by = "pfas_sampling_stratum"
+  ) %>%
+  dplyr::mutate(
+    allocation_matches = !is.na(n_participants) &
+      n_participants == n_expected
+  )
+
+stopifnot(
+  nrow(new_olink_pfas_summary) == 3L,
+  all(new_olink_pfas_check$allocation_matches),
+  sum(new_olink_pfas_summary$n_participants) == 400L,
+  sum(new_olink_cluster_summary$n_participants) == 400L,
+  nrow(new_olink_cluster_summary) == 5L
+)
+
+#create display-only small-cell suppression function
+
+display_flow_counts <- function(data) {
+  data %>%
+    dplyr::mutate(
+      dplyr::across(
+        dplyr::any_of(c("n_participants", "n_expected")),
+        ~ dplyr::if_else(
+          dplyr::between(.x, 1L, 20L),
+          "≤20",
+          as.character(.x)
+        )
+      )
+    )
+}
+
+#display summaries
+
+cat("\nSAMPLE FLOW\n")
+print(
+  display_flow_counts(sample_flow_summary),
+  n = Inf,
+  width = Inf
+)
+
+cat("\nPROTEOMICS ASSAY ALLOCATION\n")
+print(
+  display_flow_counts(assay_allocation_summary),
+  n = Inf,
+  width = Inf
+)
+
+cat("\nASSAY ALLOCATION BY SAMPLING COMPONENT\n")
+print(
+  display_flow_counts(assay_by_component),
+  n = Inf,
+  width = Inf
+)
+
+cat("\nNEW OLINK BY PFAS EXPOSURE TERTILE\n")
+print(
+  display_flow_counts(new_olink_pfas_summary),
+  n = Inf,
+  width = Inf
+)
+
+cat("\nNEW OLINK BY PRIMARY DISEASE-SYSTEM CLUSTER\n")
+print(
+  display_flow_counts(new_olink_cluster_summary),
+  n = Inf,
+  width = Inf
+)
+
+cat("\nNEW OLINK EXPOSURE ALLOCATION CHECK\n")
+print(
+  display_flow_counts(new_olink_pfas_check),
+  n = Inf,
+  width = Inf
+)
+
+message("Section 9.3 sample flow and assay allocation validated.")
+
+```
+
+
+
+
+
+
+
+
+
