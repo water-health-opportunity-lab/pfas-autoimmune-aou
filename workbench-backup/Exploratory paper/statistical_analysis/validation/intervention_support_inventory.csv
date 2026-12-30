@@ -1,0 +1,8 @@
+"object","analytical_unit","n_rows","n_columns","size_mb"
+"X_zip3_alternative_raw","ZIP3",867,8,0.106788635253906
+"X_zip3_alternative_log10","ZIP3",867,8,0.106788635253906
+"X_zip3_alternative","ZIP3",867,8,0.106788635253906
+"M_zip3_alternative","ZIP3",867,44,0.347450256347656
+"primary_contrast_zip3","ZIP3",867,8,0.240379333496094
+"participant_primary_support","Participant",427370,1,4.93736267089844
+"participant_restrictive_support","Participant",427370,1,4.93736267089844

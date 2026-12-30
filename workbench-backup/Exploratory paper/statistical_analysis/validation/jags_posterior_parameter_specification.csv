@@ -1,0 +1,11 @@
+"parameter","description","dimension","required_for_gcomputation","required_for_mixture_inclusion","monitor"
+"alpha","Disease-specific intercept","Scalar",TRUE,FALSE,TRUE
+"beta","Effective PFAS mixture coefficients","K",TRUE,FALSE,TRUE
+"inclusion","Binary mixture inclusion indicators","K",FALSE,TRUE,TRUE
+"gamma","Forced adjustment coefficients","Q",TRUE,FALSE,TRUE
+"u","ZIP3 random intercepts","J",TRUE,FALSE,TRUE
+"pi","Group-specific inclusion probabilities","G",FALSE,FALSE,TRUE
+"slab_mean","Group-specific slab means","G",FALSE,FALSE,TRUE
+"slab_sd","Group-specific slab standard deviations","G",FALSE,FALSE,TRUE
+"sigma_zip3","ZIP3 random-intercept standard deviation","Scalar",FALSE,FALSE,TRUE
+"model_size","Number of included mixture terms","Scalar",FALSE,TRUE,TRUE

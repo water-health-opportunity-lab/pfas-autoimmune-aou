@@ -1,0 +1,5 @@
+"component","n_checks","n_passed","all_passed"
+"Complete-case reference JAGS model inputs",20,20,TRUE
+"JAGS model implementation and monitoring",25,25,TRUE
+"Mathematical model and prior specification",20,20,TRUE
+"Primary reference JAGS model inputs",20,20,TRUE

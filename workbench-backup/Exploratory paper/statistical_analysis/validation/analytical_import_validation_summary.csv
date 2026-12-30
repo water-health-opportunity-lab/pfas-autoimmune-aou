@@ -1,0 +1,5 @@
+"component","n_checks","n_passed","all_passed"
+"Analytical population",8,8,TRUE
+"Autoimmune disease outcomes",14,14,TRUE
+"PFAS exposures",12,12,TRUE
+"Primary adjustment variables",10,10,TRUE

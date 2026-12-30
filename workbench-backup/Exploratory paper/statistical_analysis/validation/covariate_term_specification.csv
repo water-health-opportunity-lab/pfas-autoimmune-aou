@@ -1,0 +1,36 @@
+"term_id","forced_adjustment","term","source_variable","term_type","category","reference_category","missingness_term"
+1,TRUE,"age_ns_1","age_analytic","Natural cubic spline",,,FALSE
+2,TRUE,"age_ns_2","age_analytic","Natural cubic spline",,,FALSE
+3,TRUE,"age_ns_3","age_analytic","Natural cubic spline",,,FALSE
+4,TRUE,"age_ns_4","age_analytic","Natural cubic spline",,,FALSE
+5,TRUE,"bmi_ns_1","bmi_analytic","Natural cubic spline",,,FALSE
+6,TRUE,"bmi_ns_2","bmi_analytic","Natural cubic spline",,,FALSE
+7,TRUE,"bmi_ns_3","bmi_analytic","Natural cubic spline",,,FALSE
+8,TRUE,"bmi_ns_4","bmi_analytic","Natural cubic spline",,,FALSE
+9,TRUE,"bmi_missing","bmi_analytic","Missingness indicator",,,TRUE
+10,TRUE,"deprivation_standardized","deprivation_analytic","Standardized linear term",,,FALSE
+11,TRUE,"sex_at_birth_analytic__Female","sex_at_birth_analytic","Categorical indicator","Female","Male",FALSE
+12,TRUE,"sex_at_birth_analytic__Intersex","sex_at_birth_analytic","Categorical indicator","Intersex","Male",FALSE
+13,TRUE,"sex_at_birth_analytic__None.of.these","sex_at_birth_analytic","Categorical indicator","None of these","Male",FALSE
+14,TRUE,"sex_at_birth_analytic__Unavailable","sex_at_birth_analytic","Categorical indicator","Unavailable","Male",TRUE
+15,TRUE,"race_ethnicity_analytic__Asian","race_ethnicity_analytic","Categorical indicator","Asian","White",FALSE
+16,TRUE,"race_ethnicity_analytic__Black.or.African.American","race_ethnicity_analytic","Categorical indicator","Black or African American","White",FALSE
+17,TRUE,"race_ethnicity_analytic__Hispanic","race_ethnicity_analytic","Categorical indicator","Hispanic","White",FALSE
+18,TRUE,"race_ethnicity_analytic__Middle.Eastern.or.North.African","race_ethnicity_analytic","Categorical indicator","Middle Eastern or North African","White",FALSE
+19,TRUE,"race_ethnicity_analytic__More.than.one.population","race_ethnicity_analytic","Categorical indicator","More than one population","White",FALSE
+20,TRUE,"race_ethnicity_analytic__Native.Hawaiian.or.Other.Pacific.Islander","race_ethnicity_analytic","Categorical indicator","Native Hawaiian or Other Pacific Islander","White",FALSE
+21,TRUE,"race_ethnicity_analytic__None.of.these","race_ethnicity_analytic","Categorical indicator","None of these","White",FALSE
+22,TRUE,"race_ethnicity_analytic__Unavailable","race_ethnicity_analytic","Categorical indicator","Unavailable","White",TRUE
+23,TRUE,"education_analytic__Never.attended.school","education_analytic","Categorical indicator","Never attended school","Grade 12 or GED",FALSE
+24,TRUE,"education_analytic__Grades.1.4","education_analytic","Categorical indicator","Grades 1–4","Grade 12 or GED",FALSE
+25,TRUE,"education_analytic__Grades.5.8","education_analytic","Categorical indicator","Grades 5–8","Grade 12 or GED",FALSE
+26,TRUE,"education_analytic__Grades.9.11","education_analytic","Categorical indicator","Grades 9–11","Grade 12 or GED",FALSE
+27,TRUE,"education_analytic__College.1.3.years","education_analytic","Categorical indicator","College 1–3 years","Grade 12 or GED",FALSE
+28,TRUE,"education_analytic__College.graduate","education_analytic","Categorical indicator","College graduate","Grade 12 or GED",FALSE
+29,TRUE,"education_analytic__Advanced.degree","education_analytic","Categorical indicator","Advanced degree","Grade 12 or GED",FALSE
+30,TRUE,"education_analytic__Unavailable","education_analytic","Categorical indicator","Unavailable","Grade 12 or GED",TRUE
+31,TRUE,"census_region_analytic__Midwest","census_region_analytic","Categorical indicator","Midwest","Northeast",FALSE
+32,TRUE,"census_region_analytic__South","census_region_analytic","Categorical indicator","South","Northeast",FALSE
+33,TRUE,"census_region_analytic__West","census_region_analytic","Categorical indicator","West","Northeast",FALSE
+34,TRUE,"census_region_analytic__Outside.standard.Census.regions","census_region_analytic","Categorical indicator","Outside standard Census regions","Northeast",FALSE
+35,TRUE,"census_region_analytic__Unavailable","census_region_analytic","Categorical indicator","Unavailable","Northeast",TRUE

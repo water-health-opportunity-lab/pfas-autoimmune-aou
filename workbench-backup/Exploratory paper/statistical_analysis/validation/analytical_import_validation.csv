@@ -1,0 +1,45 @@
+"component","criterion","passed"
+"Analytical population","Analytical population matches established reference",TRUE
+"Analytical population","Participant identifiers complete",TRUE
+"Analytical population","Participant identifiers unique",TRUE
+"Analytical population","ZIP3 identifiers complete",TRUE
+"Analytical population","ZIP3 identifiers retain three-digit format",TRUE
+"Analytical population","Overall confirmed AID indicator complete",TRUE
+"Analytical population","Overall confirmed AID indicator binary",TRUE
+"Analytical population","Complete-case eligibility aligned with participants",TRUE
+"Autoimmune disease outcomes","Confirmed membership identifiers complete",TRUE
+"Autoimmune disease outcomes","Qualifying membership identifiers complete",TRUE
+"Autoimmune disease outcomes","Confirmed participant-disease memberships unique",TRUE
+"Autoimmune disease outcomes","Confirmed cases belong to analytical population",TRUE
+"Autoimmune disease outcomes","Qualifying histories belong to analytical population",TRUE
+"Autoimmune disease outcomes","Confirmed disease labels valid",TRUE
+"Autoimmune disease outcomes","Qualifying disease labels valid",TRUE
+"Autoimmune disease outcomes","All 19 analytical diseases represented",TRUE
+"Autoimmune disease outcomes","Confirmed membership count matches reference",TRUE
+"Autoimmune disease outcomes","Qualifying membership count matches reference",TRUE
+"Autoimmune disease outcomes","Unconfirmed membership count matches reference",TRUE
+"Autoimmune disease outcomes","Confirmed memberships contained in qualifying histories",TRUE
+"Autoimmune disease outcomes","Confirmed case identifiers agree with overall AID indicator",TRUE
+"Autoimmune disease outcomes","Confirmed and unconfirmed memberships partition qualifying histories",TRUE
+"PFAS exposures","All eight prespecified PFAS retained",TRUE
+"PFAS exposures","All PFAS concentrations numeric, finite, and positive",TRUE
+"PFAS exposures","One exposure profile per analytical ZIP3",TRUE
+"PFAS exposures","All analytical ZIP3 areas represented",TRUE
+"PFAS exposures","Preserved exposure scaling parameters complete",TRUE
+"PFAS exposures","Preserved exposure centers finite",TRUE
+"PFAS exposures","Preserved exposure scales finite and positive",TRUE
+"PFAS exposures","Preserved scaling parameters aligned with PFAS order",TRUE
+"PFAS exposures","Exposure concentration unit is ng/L",TRUE
+"PFAS exposures","Exposure transformation is log10",TRUE
+"PFAS exposures","Primary mixture multiplier is 1.10",TRUE
+"PFAS exposures","Primary mixture increase is 10 percent",TRUE
+"Primary adjustment variables","All seven primary adjustment variables retained",TRUE
+"Primary adjustment variables","Primary adjustment variables available",TRUE
+"Primary adjustment variables","Continuous adjustment variables have valid numeric structure",TRUE
+"Primary adjustment variables","Categorical adjustment variables have valid structure",TRUE
+"Primary adjustment variables","Age complete",TRUE
+"Primary adjustment variables","Area-level deprivation complete",TRUE
+"Primary adjustment variables","Observed BMI values positive",TRUE
+"Primary adjustment variables","Complete-case eligibility matches established reference",TRUE
+"Primary adjustment variables","Primary missing-data specification available",TRUE
+"Primary adjustment variables","Continuous and categorical variables partition primary adjustment set",TRUE

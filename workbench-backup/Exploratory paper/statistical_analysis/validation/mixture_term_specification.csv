@@ -1,0 +1,45 @@
+"term_id","term","term_type","pfas_1","pfas_2","prior_group","prior_group_id"
+1,"PFBS_linear","Main effect","PFBS",,"Main effects",1
+2,"PFHxS_linear","Main effect","PFHxS",,"Main effects",1
+3,"PFOS_linear","Main effect","PFOS",,"Main effects",1
+4,"PFBA_linear","Main effect","PFBA",,"Main effects",1
+5,"PFPeA_linear","Main effect","PFPeA",,"Main effects",1
+6,"PFHxA_linear","Main effect","PFHxA",,"Main effects",1
+7,"PFHpA_linear","Main effect","PFHpA",,"Main effects",1
+8,"PFOA_linear","Main effect","PFOA",,"Main effects",1
+9,"PFBS_quadratic","Quadratic","PFBS",,"Higher-order effects",2
+10,"PFHxS_quadratic","Quadratic","PFHxS",,"Higher-order effects",2
+11,"PFOS_quadratic","Quadratic","PFOS",,"Higher-order effects",2
+12,"PFBA_quadratic","Quadratic","PFBA",,"Higher-order effects",2
+13,"PFPeA_quadratic","Quadratic","PFPeA",,"Higher-order effects",2
+14,"PFHxA_quadratic","Quadratic","PFHxA",,"Higher-order effects",2
+15,"PFHpA_quadratic","Quadratic","PFHpA",,"Higher-order effects",2
+16,"PFOA_quadratic","Quadratic","PFOA",,"Higher-order effects",2
+17,"PFBS_x_PFHxS","Pairwise interaction","PFBS","PFHxS","Higher-order effects",2
+18,"PFBS_x_PFOS","Pairwise interaction","PFBS","PFOS","Higher-order effects",2
+19,"PFBS_x_PFBA","Pairwise interaction","PFBS","PFBA","Higher-order effects",2
+20,"PFBS_x_PFPeA","Pairwise interaction","PFBS","PFPeA","Higher-order effects",2
+21,"PFBS_x_PFHxA","Pairwise interaction","PFBS","PFHxA","Higher-order effects",2
+22,"PFBS_x_PFHpA","Pairwise interaction","PFBS","PFHpA","Higher-order effects",2
+23,"PFBS_x_PFOA","Pairwise interaction","PFBS","PFOA","Higher-order effects",2
+24,"PFHxS_x_PFOS","Pairwise interaction","PFHxS","PFOS","Higher-order effects",2
+25,"PFHxS_x_PFBA","Pairwise interaction","PFHxS","PFBA","Higher-order effects",2
+26,"PFHxS_x_PFPeA","Pairwise interaction","PFHxS","PFPeA","Higher-order effects",2
+27,"PFHxS_x_PFHxA","Pairwise interaction","PFHxS","PFHxA","Higher-order effects",2
+28,"PFHxS_x_PFHpA","Pairwise interaction","PFHxS","PFHpA","Higher-order effects",2
+29,"PFHxS_x_PFOA","Pairwise interaction","PFHxS","PFOA","Higher-order effects",2
+30,"PFOS_x_PFBA","Pairwise interaction","PFOS","PFBA","Higher-order effects",2
+31,"PFOS_x_PFPeA","Pairwise interaction","PFOS","PFPeA","Higher-order effects",2
+32,"PFOS_x_PFHxA","Pairwise interaction","PFOS","PFHxA","Higher-order effects",2
+33,"PFOS_x_PFHpA","Pairwise interaction","PFOS","PFHpA","Higher-order effects",2
+34,"PFOS_x_PFOA","Pairwise interaction","PFOS","PFOA","Higher-order effects",2
+35,"PFBA_x_PFPeA","Pairwise interaction","PFBA","PFPeA","Higher-order effects",2
+36,"PFBA_x_PFHxA","Pairwise interaction","PFBA","PFHxA","Higher-order effects",2
+37,"PFBA_x_PFHpA","Pairwise interaction","PFBA","PFHpA","Higher-order effects",2
+38,"PFBA_x_PFOA","Pairwise interaction","PFBA","PFOA","Higher-order effects",2
+39,"PFPeA_x_PFHxA","Pairwise interaction","PFPeA","PFHxA","Higher-order effects",2
+40,"PFPeA_x_PFHpA","Pairwise interaction","PFPeA","PFHpA","Higher-order effects",2
+41,"PFPeA_x_PFOA","Pairwise interaction","PFPeA","PFOA","Higher-order effects",2
+42,"PFHxA_x_PFHpA","Pairwise interaction","PFHxA","PFHpA","Higher-order effects",2
+43,"PFHxA_x_PFOA","Pairwise interaction","PFHxA","PFOA","Higher-order effects",2
+44,"PFHpA_x_PFOA","Pairwise interaction","PFHpA","PFOA","Higher-order effects",2

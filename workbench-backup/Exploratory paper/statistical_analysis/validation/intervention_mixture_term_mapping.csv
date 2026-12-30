@@ -1,0 +1,45 @@
+"column_index","term","term_type","pfas_1","pfas_2"
+1,"PFBS_linear","Main effect","PFBS",
+2,"PFHxS_linear","Main effect","PFHxS",
+3,"PFOS_linear","Main effect","PFOS",
+4,"PFBA_linear","Main effect","PFBA",
+5,"PFPeA_linear","Main effect","PFPeA",
+6,"PFHxA_linear","Main effect","PFHxA",
+7,"PFHpA_linear","Main effect","PFHpA",
+8,"PFOA_linear","Main effect","PFOA",
+9,"PFBS_quadratic","Quadratic","PFBS",
+10,"PFHxS_quadratic","Quadratic","PFHxS",
+11,"PFOS_quadratic","Quadratic","PFOS",
+12,"PFBA_quadratic","Quadratic","PFBA",
+13,"PFPeA_quadratic","Quadratic","PFPeA",
+14,"PFHxA_quadratic","Quadratic","PFHxA",
+15,"PFHpA_quadratic","Quadratic","PFHpA",
+16,"PFOA_quadratic","Quadratic","PFOA",
+17,"PFBS_x_PFHxS","Pairwise interaction","PFBS","PFHxS"
+18,"PFBS_x_PFOS","Pairwise interaction","PFBS","PFOS"
+19,"PFBS_x_PFBA","Pairwise interaction","PFBS","PFBA"
+20,"PFBS_x_PFPeA","Pairwise interaction","PFBS","PFPeA"
+21,"PFBS_x_PFHxA","Pairwise interaction","PFBS","PFHxA"
+22,"PFBS_x_PFHpA","Pairwise interaction","PFBS","PFHpA"
+23,"PFBS_x_PFOA","Pairwise interaction","PFBS","PFOA"
+24,"PFHxS_x_PFOS","Pairwise interaction","PFHxS","PFOS"
+25,"PFHxS_x_PFBA","Pairwise interaction","PFHxS","PFBA"
+26,"PFHxS_x_PFPeA","Pairwise interaction","PFHxS","PFPeA"
+27,"PFHxS_x_PFHxA","Pairwise interaction","PFHxS","PFHxA"
+28,"PFHxS_x_PFHpA","Pairwise interaction","PFHxS","PFHpA"
+29,"PFHxS_x_PFOA","Pairwise interaction","PFHxS","PFOA"
+30,"PFOS_x_PFBA","Pairwise interaction","PFOS","PFBA"
+31,"PFOS_x_PFPeA","Pairwise interaction","PFOS","PFPeA"
+32,"PFOS_x_PFHxA","Pairwise interaction","PFOS","PFHxA"
+33,"PFOS_x_PFHpA","Pairwise interaction","PFOS","PFHpA"
+34,"PFOS_x_PFOA","Pairwise interaction","PFOS","PFOA"
+35,"PFBA_x_PFPeA","Pairwise interaction","PFBA","PFPeA"
+36,"PFBA_x_PFHxA","Pairwise interaction","PFBA","PFHxA"
+37,"PFBA_x_PFHpA","Pairwise interaction","PFBA","PFHpA"
+38,"PFBA_x_PFOA","Pairwise interaction","PFBA","PFOA"
+39,"PFPeA_x_PFHxA","Pairwise interaction","PFPeA","PFHxA"
+40,"PFPeA_x_PFHpA","Pairwise interaction","PFPeA","PFHpA"
+41,"PFPeA_x_PFOA","Pairwise interaction","PFPeA","PFOA"
+42,"PFHxA_x_PFHpA","Pairwise interaction","PFHxA","PFHpA"
+43,"PFHxA_x_PFOA","Pairwise interaction","PFHxA","PFOA"
+44,"PFHpA_x_PFOA","Pairwise interaction","PFHpA","PFOA"

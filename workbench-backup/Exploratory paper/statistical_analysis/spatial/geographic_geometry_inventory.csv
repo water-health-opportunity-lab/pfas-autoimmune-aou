@@ -1,0 +1,3 @@
+geography,n_features,n_unique_identifiers,n_missing_identifiers,n_missing_geometries,n_empty_geometries,n_invalid_geometries,crs,geometry_types
+ZCTA5,33791,33791,0,0,0,0,EPSG:4269,"MultiPolygon, Polygon"
+State and equivalent,56,56,0,0,0,0,EPSG:4269,"MultiPolygon, Polygon"

@@ -1,0 +1,3 @@
+"prior_group_id","prior_group","n_terms","inclusion_alpha","inclusion_beta","slab_mean_location","slab_mean_sd","slab_sd_distribution","slab_sd_scale","prior_mean_inclusion","expected_included_terms","slab_mean_precision","slab_sd_cauchy_precision"
+1,"Main effects",8,1,1,0,0.5,"Half-Cauchy",0.5,0.5,4,4,4
+2,"Higher-order effects",36,1,9,0,0.25,"Half-Cauchy",0.25,0.1,3.6,16,16

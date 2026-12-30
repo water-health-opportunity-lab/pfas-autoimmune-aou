@@ -1,0 +1,86 @@
+"component","criterion","passed"
+"Mathematical model and prior specification","Bernoulli outcome likelihood specified",TRUE
+"Mathematical model and prior specification","Logit link specified",TRUE
+"Mathematical model and prior specification","All 44 candidate mixture terms retained",TRUE
+"Mathematical model and prior specification","Two hierarchical exposure prior groups specified",TRUE
+"Mathematical model and prior specification","Prior group term counts correct",TRUE
+"Mathematical model and prior specification","Beta inclusion hyperparameters positive",TRUE
+"Mathematical model and prior specification","Main-effect prior mean inclusion equals 0.50",TRUE
+"Mathematical model and prior specification","Higher-order prior mean inclusion equals 0.10",TRUE
+"Mathematical model and prior specification","Prior expected mixture model size equals 7.6",TRUE
+"Mathematical model and prior specification","Hierarchical slab mean prior SDs positive",TRUE
+"Mathematical model and prior specification","Hierarchical slab SD prior scales positive",TRUE
+"Mathematical model and prior specification","Higher-order slab prior scales smaller than main-effect scales",TRUE
+"Mathematical model and prior specification","Intercept prior proper and forced",TRUE
+"Mathematical model and prior specification","Covariate coefficient priors proper and forced",TRUE
+"Mathematical model and prior specification","ZIP3 random-intercept SD hyperprior positive",TRUE
+"Mathematical model and prior specification","No separate residual variance parameter",TRUE
+"Mathematical model and prior specification","No heredity restrictions imposed",TRUE
+"Mathematical model and prior specification","JAGS prior precisions finite and positive",TRUE
+"Mathematical model and prior specification","JAGS prior precisions correctly parameterized",TRUE
+"Mathematical model and prior specification","All positive scale hyperpriors lower-truncated at zero",TRUE
+"Primary reference JAGS model inputs","All required JAGS data inputs available",TRUE
+"Primary reference JAGS model inputs","JAGS input names unique",TRUE
+"Primary reference JAGS model inputs","Participant outcome dimension correct",TRUE
+"Primary reference JAGS model inputs","Disease outcome binary and complete",TRUE
+"Primary reference JAGS model inputs","Both outcome categories represented",TRUE
+"Primary reference JAGS model inputs","Covariate design matrix dimensions correct",TRUE
+"Primary reference JAGS model inputs","Covariate design matrix finite",TRUE
+"Primary reference JAGS model inputs","Mixture design matrix dimensions correct",TRUE
+"Primary reference JAGS model inputs","Mixture design matrix finite",TRUE
+"Primary reference JAGS model inputs","All 44 mixture terms retained",TRUE
+"Primary reference JAGS model inputs","Geographic index participant dimension correct",TRUE
+"Primary reference JAGS model inputs","Geographic indices complete and within range",TRUE
+"Primary reference JAGS model inputs","All local geographic indices represented",TRUE
+"Primary reference JAGS model inputs","Geographic lookup dimension correct",TRUE
+"Primary reference JAGS model inputs","Geographic lookup aligned with participant assignments",TRUE
+"Primary reference JAGS model inputs","Mixture design matrix aligned with geographic lookup",TRUE
+"Primary reference JAGS model inputs","Hierarchical prior group indexing correct",TRUE
+"Primary reference JAGS model inputs","Retained adjustment terms aligned with source matrix",TRUE
+"Primary reference JAGS model inputs","Omitted adjustment terms identically zero",TRUE
+"Primary reference JAGS model inputs","Common prior hyperparameters preserved",TRUE
+"Complete-case reference JAGS model inputs","All required JAGS data inputs available",TRUE
+"Complete-case reference JAGS model inputs","JAGS input names unique",TRUE
+"Complete-case reference JAGS model inputs","Participant outcome dimension correct",TRUE
+"Complete-case reference JAGS model inputs","Disease outcome binary and complete",TRUE
+"Complete-case reference JAGS model inputs","Both outcome categories represented",TRUE
+"Complete-case reference JAGS model inputs","Covariate design matrix dimensions correct",TRUE
+"Complete-case reference JAGS model inputs","Covariate design matrix finite",TRUE
+"Complete-case reference JAGS model inputs","Mixture design matrix dimensions correct",TRUE
+"Complete-case reference JAGS model inputs","Mixture design matrix finite",TRUE
+"Complete-case reference JAGS model inputs","All 44 mixture terms retained",TRUE
+"Complete-case reference JAGS model inputs","Geographic index participant dimension correct",TRUE
+"Complete-case reference JAGS model inputs","Geographic indices complete and within range",TRUE
+"Complete-case reference JAGS model inputs","All local geographic indices represented",TRUE
+"Complete-case reference JAGS model inputs","Geographic lookup dimension correct",TRUE
+"Complete-case reference JAGS model inputs","Geographic lookup aligned with participant assignments",TRUE
+"Complete-case reference JAGS model inputs","Mixture design matrix aligned with geographic lookup",TRUE
+"Complete-case reference JAGS model inputs","Hierarchical prior group indexing correct",TRUE
+"Complete-case reference JAGS model inputs","Retained adjustment terms aligned with source matrix",TRUE
+"Complete-case reference JAGS model inputs","Omitted adjustment terms identically zero",TRUE
+"Complete-case reference JAGS model inputs","Common prior hyperparameters preserved",TRUE
+"JAGS model implementation and monitoring","Mathematical model and prior validation passed",TRUE
+"JAGS model implementation and monitoring","Common JAGS model definition preserved",TRUE
+"JAGS model implementation and monitoring","Preserved JAGS model definition matches source",TRUE
+"JAGS model implementation and monitoring","Participant-level Bernoulli likelihood specified",TRUE
+"JAGS model implementation and monitoring","Logit link specified",TRUE
+"JAGS model implementation and monitoring","ZIP3-level mixture contribution specified",TRUE
+"JAGS model implementation and monitoring","Binary exposure inclusion indicators specified",TRUE
+"JAGS model implementation and monitoring","Effective exposure coefficients incorporate inclusion indicators",TRUE
+"JAGS model implementation and monitoring","Group-specific inclusion hyperpriors specified",TRUE
+"JAGS model implementation and monitoring","Group-specific hierarchical slab priors specified",TRUE
+"JAGS model implementation and monitoring","Forced adjustment coefficient priors specified",TRUE
+"JAGS model implementation and monitoring","ZIP3 random-intercept hyperprior specified",TRUE
+"JAGS model implementation and monitoring","Primary reference model input validation passed",TRUE
+"JAGS model implementation and monitoring","Complete-case reference model input validation passed",TRUE
+"JAGS model implementation and monitoring","Primary reference adjustment dimension correct",TRUE
+"JAGS model implementation and monitoring","Complete-case reference adjustment dimension correct",TRUE
+"JAGS model implementation and monitoring","Primary reference geographic dimension correct",TRUE
+"JAGS model implementation and monitoring","Complete-case reference geographic dimension correct",TRUE
+"JAGS model implementation and monitoring","Posterior monitoring parameter names unique",TRUE
+"JAGS model implementation and monitoring","All required g-computation parameters monitored",TRUE
+"JAGS model implementation and monitoring","Exposure inclusion indicators monitored",TRUE
+"JAGS model implementation and monitoring","Hierarchical exposure hyperparameters monitored",TRUE
+"JAGS model implementation and monitoring","Geographic variance parameter monitored",TRUE
+"JAGS model implementation and monitoring","Participant-level predicted probabilities not monitored",TRUE
+"JAGS model implementation and monitoring","Reference posterior monitoring dimensions valid",TRUE

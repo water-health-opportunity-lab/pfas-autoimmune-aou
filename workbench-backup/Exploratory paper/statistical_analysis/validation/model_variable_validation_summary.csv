@@ -1,0 +1,9 @@
+"component","n_checks","n_passed","all_passed"
+"Candidate mixture design matrix",22,22,TRUE
+"Disease-specific model inputs",12,12,TRUE
+"Disease-specific outcome matrix",15,15,TRUE
+"Geographic random-effects indexing",11,11,TRUE
+"PFAS exposure parameterization",13,13,TRUE
+"Primary covariate design matrix",17,17,TRUE
+"Primary covariate parameterization",16,16,TRUE
+"ZIP3 exposure matrix",10,10,TRUE

@@ -1,0 +1,12 @@
+validation,passed
+All source ZIP3 prefixes retained,True
+ZIP3 identifiers complete,True
+ZIP3 identifiers unique,True
+ZIP3 identifiers contain three digits,True
+All constituent ZCTA5 polygons accounted for,True
+No missing ZIP3 geometries,True
+No empty ZIP3 geometries,True
+All ZIP3 geometries valid,True
+All ZIP3 geometries polygonal,True
+Original coordinate reference system retained,True
+All state geometries retained,True

@@ -1,0 +1,4 @@
+"variable","representation","n_coefficients","parameterization_population"
+"age_analytic","Natural cubic spline",4,"Full analytical population"
+"bmi_analytic","Natural cubic spline",4,"Participants with observed BMI"
+"deprivation_analytic","Standardized linear term",1,"Full analytical population"

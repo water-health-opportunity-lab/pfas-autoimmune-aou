@@ -1,0 +1,9 @@
+"object","analytical_unit","n_rows","n_columns","size_mb"
+"outcome_matrix","Participant",427370,19,30.9773941040039
+"X_zip3_raw","ZIP3",867,8,0.106788635253906
+"X_zip3_log10","ZIP3",867,8,0.106788635253906
+"X_zip3_observed","ZIP3",867,8,0.106788635253906
+"M_zip3_observed","ZIP3",867,44,0.347450256347656
+"C_primary","Participant",427370,35,114.123687744141
+"participant_zip3_index","Participant",427370,1,1.63033294677734
+"analysis_complete_case","Participant",427370,1,1.63033294677734

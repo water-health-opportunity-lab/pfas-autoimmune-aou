@@ -1,0 +1,8 @@
+map_region,n_zip3,n_zip3_components,n_state_equivalents,simplification_tolerance_m,n_zip3_vertices,n_state_vertices
+Contiguous United States,884,2039,49,500,262945,14122
+Alaska,5,145,1,500,12545,2947
+Hawaii,2,10,1,100,1721,1231
+Caribbean,4,11,2,100,1900,618
+American Samoa,1,17,1,50,708,211
+Guam,1,1,1,50,421,177
+Northern Mariana Islands,1,8,1,50,501,475

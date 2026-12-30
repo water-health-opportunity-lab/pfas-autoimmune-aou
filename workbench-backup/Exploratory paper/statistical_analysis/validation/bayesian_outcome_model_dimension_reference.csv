@@ -1,0 +1,7 @@
+"model_component","primary","complete_case"
+"Disease-specific intercept",1,1
+"Candidate PFAS main effects",8,8
+"Candidate PFAS quadratic terms",8,8
+"Candidate PFAS pairwise interactions",28,28
+"Forced adjustment coefficients",35,30
+"Total candidate fixed-effect coefficients",80,75

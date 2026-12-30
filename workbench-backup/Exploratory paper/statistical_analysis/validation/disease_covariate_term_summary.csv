@@ -1,0 +1,3 @@
+"analysis","n_disease_models","minimum_retained_terms","maximum_retained_terms","minimum_zero_terms","maximum_zero_terms","models_with_nonzero_constant_terms"
+"Complete case",19,30,30,5,5,0
+"Primary",19,35,35,0,0,0

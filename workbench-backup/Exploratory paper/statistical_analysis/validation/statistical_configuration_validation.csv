@@ -1,0 +1,12 @@
+"criterion","passed"
+"Project directory available",TRUE
+"Required project resources available",TRUE
+"Source analytical data directory available",TRUE
+"Source analytical bundle available",TRUE
+"Source analytical bundle nonempty",TRUE
+"Source analytical bundle checksum validated",TRUE
+"All required R packages available",TRUE
+"All required R packages loaded",TRUE
+"Statistical output directories available",TRUE
+"Statistical output directories writable",TRUE
+"Master reproducibility seed configured",TRUE

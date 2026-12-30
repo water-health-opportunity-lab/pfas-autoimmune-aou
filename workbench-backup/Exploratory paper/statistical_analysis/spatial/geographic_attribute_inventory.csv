@@ -1,0 +1,26 @@
+geography,attribute
+ZCTA5,ZCTA5CE20
+ZCTA5,GEOID20
+ZCTA5,GEOIDFQ20
+ZCTA5,CLASSFP20
+ZCTA5,MTFCC20
+ZCTA5,FUNCSTAT20
+ZCTA5,ALAND20
+ZCTA5,AWATER20
+ZCTA5,INTPTLAT20
+ZCTA5,INTPTLON20
+State and equivalent,REGION
+State and equivalent,DIVISION
+State and equivalent,STATEFP
+State and equivalent,STATENS
+State and equivalent,GEOID
+State and equivalent,GEOIDFQ
+State and equivalent,STUSPS
+State and equivalent,NAME
+State and equivalent,LSAD
+State and equivalent,MTFCC
+State and equivalent,FUNCSTAT
+State and equivalent,ALAND
+State and equivalent,AWATER
+State and equivalent,INTPTLAT
+State and equivalent,INTPTLON

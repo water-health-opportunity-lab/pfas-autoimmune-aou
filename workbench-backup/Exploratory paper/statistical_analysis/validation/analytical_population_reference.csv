@@ -1,0 +1,6 @@
+"characteristic","expected","observed","matched"
+"Analytical participants",427370,427370,TRUE
+"Analytical ZIP3 areas",867,867,TRUE
+"Participants with confirmed AID",43219,43219,TRUE
+"Participants without confirmed AID",384151,384151,TRUE
+"Complete-case participants",402584,402584,TRUE

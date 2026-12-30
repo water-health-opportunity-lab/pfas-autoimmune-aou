@@ -1,0 +1,117 @@
+"component","criterion","passed"
+"Disease-specific outcome matrix","Outcome matrix participant dimension correct",TRUE
+"Disease-specific outcome matrix","Outcome matrix disease dimension correct",TRUE
+"Disease-specific outcome matrix","Outcome matrix participant order aligned",TRUE
+"Disease-specific outcome matrix","Outcome matrix disease order aligned",TRUE
+"Disease-specific outcome matrix","Outcome matrix integer-valued",TRUE
+"Disease-specific outcome matrix","Observed outcome values binary",TRUE
+"Disease-specific outcome matrix","Confirmed outcome assignments correct",TRUE
+"Disease-specific outcome matrix","Unconfirmed outcome assignments correct",TRUE
+"Disease-specific outcome matrix","Disease-specific confirmed memberships match reference",TRUE
+"Disease-specific outcome matrix","Disease-specific unconfirmed memberships match reference",TRUE
+"Disease-specific outcome matrix","Disease-specific qualifying memberships match reference",TRUE
+"Disease-specific outcome matrix","Disease-specific comparison memberships match reference",TRUE
+"Disease-specific outcome matrix","Disease-specific outcome categories partition population",TRUE
+"Disease-specific outcome matrix","Overall confirmed AID indicator reproduced",TRUE
+"Disease-specific outcome matrix","All diseases contain confirmed cases and comparison participants",TRUE
+"ZIP3 exposure matrix","ZIP3 exposure matrix contains 867 rows",TRUE
+"ZIP3 exposure matrix","ZIP3 exposure matrix contains eight PFAS columns",TRUE
+"ZIP3 exposure matrix","ZIP3 exposure matrix identifiers unique",TRUE
+"ZIP3 exposure matrix","ZIP3 exposure matrix identifiers complete",TRUE
+"ZIP3 exposure matrix","ZIP3 exposure matrix row order aligned",TRUE
+"ZIP3 exposure matrix","ZIP3 exposure matrix PFAS order aligned",TRUE
+"ZIP3 exposure matrix","ZIP3 exposure concentrations finite and positive",TRUE
+"ZIP3 exposure matrix","Participant representation weights complete and positive",TRUE
+"ZIP3 exposure matrix","Participant representation weights integer-valued",TRUE
+"ZIP3 exposure matrix","Participant representation weights sum to analytical population",TRUE
+"PFAS exposure parameterization","Log10 exposure matrix dimensions retained",TRUE
+"PFAS exposure parameterization","Standardized exposure matrix dimensions retained",TRUE
+"PFAS exposure parameterization","Standardized exposure matrix ZIP3 order retained",TRUE
+"PFAS exposure parameterization","Standardized exposure matrix PFAS order retained",TRUE
+"PFAS exposure parameterization","Log10-transformed exposures finite",TRUE
+"PFAS exposure parameterization","Standardized exposures finite",TRUE
+"PFAS exposure parameterization","Reconstructed centers match preserved centers",TRUE
+"PFAS exposure parameterization","Reconstructed scales match preserved scales",TRUE
+"PFAS exposure parameterization","Centers match descriptive analytical reference",TRUE
+"PFAS exposure parameterization","Scales match descriptive analytical reference",TRUE
+"PFAS exposure parameterization","Participant-weighted standardized means equal zero",TRUE
+"PFAS exposure parameterization","Participant-weighted standardized standard deviations equal one",TRUE
+"PFAS exposure parameterization","Original concentrations recovered by inverse transformation",TRUE
+"Candidate mixture design matrix","Candidate mixture specification contains 44 terms",TRUE
+"Candidate mixture design matrix","Candidate mixture term identifiers unique",TRUE
+"Candidate mixture design matrix","Candidate mixture term indices sequential",TRUE
+"Candidate mixture design matrix","Eight main effect terms retained",TRUE
+"Candidate mixture design matrix","Eight quadratic terms retained",TRUE
+"Candidate mixture design matrix","Twenty-eight pairwise interaction terms retained",TRUE
+"Candidate mixture design matrix","Pairwise interactions unique",TRUE
+"Candidate mixture design matrix","No self-interaction terms",TRUE
+"Candidate mixture design matrix","Each PFAS represented in seven pairwise interactions",TRUE
+"Candidate mixture design matrix","Two hierarchical prior groups retained",TRUE
+"Candidate mixture design matrix","Main effect prior group contains eight terms",TRUE
+"Candidate mixture design matrix","Higher-order prior group contains 36 terms",TRUE
+"Candidate mixture design matrix","Prior group indexing aligned with term specification",TRUE
+"Candidate mixture design matrix","Mixture design matrix ZIP3 dimension correct",TRUE
+"Candidate mixture design matrix","Mixture design matrix term dimension correct",TRUE
+"Candidate mixture design matrix","Mixture design matrix ZIP3 order aligned",TRUE
+"Candidate mixture design matrix","Mixture design matrix term order aligned",TRUE
+"Candidate mixture design matrix","Mixture design matrix values finite",TRUE
+"Candidate mixture design matrix","Main effect values match standardized exposures",TRUE
+"Candidate mixture design matrix","Quadratic values match squared standardized exposures",TRUE
+"Candidate mixture design matrix","Interaction values match pairwise exposure products",TRUE
+"Candidate mixture design matrix","All candidate mixture terms exhibit variation",TRUE
+"Primary covariate parameterization","All four categorical covariates parameterized",TRUE
+"Primary covariate parameterization","Categorical covariate participant dimension retained",TRUE
+"Primary covariate parameterization","Observed categorical values preserved",TRUE
+"Primary covariate parameterization","Categorical missingness representation correct",TRUE
+"Primary covariate parameterization","Categorical reference assignments correct",TRUE
+"Primary covariate parameterization","Parameterized categorical covariates complete",TRUE
+"Primary covariate parameterization","Age spline contains four basis terms",TRUE
+"Primary covariate parameterization","BMI spline contains four basis terms",TRUE
+"Primary covariate parameterization","Age spline basis finite",TRUE
+"Primary covariate parameterization","Observed BMI spline basis finite",TRUE
+"Primary covariate parameterization","Age spline interior knots valid",TRUE
+"Primary covariate parameterization","BMI spline interior knots valid",TRUE
+"Primary covariate parameterization","BMI missingness indicator aligned with source",TRUE
+"Primary covariate parameterization","Standardized deprivation finite",TRUE
+"Primary covariate parameterization","Standardized deprivation mean equals zero",TRUE
+"Primary covariate parameterization","Standardized deprivation standard deviation equals one",TRUE
+"Primary covariate design matrix","Adjustment matrix participant dimension correct",TRUE
+"Primary covariate design matrix","Adjustment matrix term dimension correct",TRUE
+"Primary covariate design matrix","Adjustment matrix participant order aligned",TRUE
+"Primary covariate design matrix","Adjustment matrix numeric",TRUE
+"Primary covariate design matrix","Adjustment matrix complete and finite",TRUE
+"Primary covariate design matrix","Adjustment term names unique",TRUE
+"Primary covariate design matrix","Adjustment term specification aligned",TRUE
+"Primary covariate design matrix","All seven primary covariates represented",TRUE
+"Primary covariate design matrix","All adjustment terms forced",TRUE
+"Primary covariate design matrix","No intercept included",TRUE
+"Primary covariate design matrix","Age represented by four spline terms",TRUE
+"Primary covariate design matrix","BMI represented by four spline terms",TRUE
+"Primary covariate design matrix","BMI spline basis zero when BMI unavailable",TRUE
+"Primary covariate design matrix","BMI missingness indicator correct",TRUE
+"Primary covariate design matrix","Categorical treatment coding correct",TRUE
+"Primary covariate design matrix","Deprivation represented by one linear term",TRUE
+"Primary covariate design matrix","All adjustment terms exhibit variation",TRUE
+"Geographic random-effects indexing","Geographic index participant dimension correct",TRUE
+"Geographic random-effects indexing","Geographic indices complete",TRUE
+"Geographic random-effects indexing","Geographic indices integer-valued",TRUE
+"Geographic random-effects indexing","Geographic indices within analytical ZIP3 range",TRUE
+"Geographic random-effects indexing","All analytical ZIP3 indices represented",TRUE
+"Geographic random-effects indexing","Geographic index lookup identifiers unique",TRUE
+"Geographic random-effects indexing","Geographic index reproduces participant ZIP3 identifiers",TRUE
+"Geographic random-effects indexing","Geographic index reproduces participant representation weights",TRUE
+"Geographic random-effects indexing","Geographic index aligned with original PFAS matrix",TRUE
+"Geographic random-effects indexing","Geographic index aligned with mixture design matrix",TRUE
+"Geographic random-effects indexing","Geographic index reproduces all participant PFAS assignments",TRUE
+"Disease-specific model inputs","All 19 primary disease populations constructed",TRUE
+"Disease-specific model inputs","All 19 complete-case disease populations constructed",TRUE
+"Disease-specific model inputs","Disease-specific participant indices correct",TRUE
+"Disease-specific model inputs","All disease populations contain both outcome categories",TRUE
+"Disease-specific model inputs","Primary disease outcomes binary",TRUE
+"Disease-specific model inputs","Complete-case disease outcomes binary",TRUE
+"Disease-specific model inputs","Complete-case populations nested within primary populations",TRUE
+"Disease-specific model inputs","Disease-specific adjustment term partitions valid",TRUE
+"Disease-specific model inputs","Complete-case missingness terms identically zero",TRUE
+"Disease-specific model inputs","No nonzero constant adjustment terms",TRUE
+"Disease-specific model inputs","Reference primary model inputs valid",TRUE
+"Disease-specific model inputs","Reference complete-case model inputs valid",TRUE

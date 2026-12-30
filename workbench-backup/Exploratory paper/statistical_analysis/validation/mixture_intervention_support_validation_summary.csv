@@ -1,0 +1,6 @@
+"component","n_checks","n_passed","all_passed"
+"Alternative exposure scenario",16,16,TRUE
+"Combined empirical exposure support",13,13,TRUE
+"Disease-specific standardization populations",12,12,TRUE
+"Marginal empirical exposure support",6,6,TRUE
+"Multivariate empirical exposure support",12,12,TRUE

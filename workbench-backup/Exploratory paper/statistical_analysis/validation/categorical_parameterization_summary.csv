@@ -1,0 +1,5 @@
+"variable","reference_category","n_levels","n_coefficients","unavailable_category"
+"census_region_analytic","Northeast",6,5,TRUE
+"education_analytic","Grade 12 or GED",9,8,TRUE
+"race_ethnicity_analytic","White",9,8,TRUE
+"sex_at_birth_analytic","Male",5,4,TRUE

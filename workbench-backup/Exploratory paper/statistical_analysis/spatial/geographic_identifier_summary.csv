@@ -1,0 +1,7 @@
+metric,value
+Unique ZCTA5 identifiers,33791.0
+Unique ZIP3 prefixes,896.0
+State and equivalent identifiers,56.0
+Minimum ZCTA5 polygons per ZIP3,1.0
+Median ZCTA5 polygons per ZIP3,37.0
+Maximum ZCTA5 polygons per ZIP3,96.0

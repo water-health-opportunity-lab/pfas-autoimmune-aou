@@ -1,0 +1,8 @@
+"characteristic","value"
+"Model definition","PFAS_AID_bayesian_mixture_model_v1.0.0.jags"
+"Model definition preserved","Yes"
+"Model definition checksum","5806c55f4270d37ca33f378f3b810f6c"
+"Outcome likelihood","Bernoulli"
+"Link function","Logit"
+"Mixture contribution calculation","ZIP3 level"
+"Posterior estimation performed","No"

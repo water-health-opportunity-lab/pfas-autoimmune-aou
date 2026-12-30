@@ -1,0 +1,60 @@
+"component","criterion","passed"
+"Alternative exposure scenario","Alternative concentration matrix dimensions retained",TRUE
+"Alternative exposure scenario","Alternative concentration ZIP3 order retained",TRUE
+"Alternative exposure scenario","Alternative concentration PFAS order retained",TRUE
+"Alternative exposure scenario","Alternative concentrations finite and positive",TRUE
+"Alternative exposure scenario","All PFAS concentrations increased by 10 percent",TRUE
+"Alternative exposure scenario","Total mixture concentration increased by 10 percent",TRUE
+"Alternative exposure scenario","Relative mixture composition preserved",TRUE
+"Alternative exposure scenario","Alternative log10 concentrations finite",TRUE
+"Alternative exposure scenario","Alternative standardized concentrations finite",TRUE
+"Alternative exposure scenario","Standardized exposure shifts match theoretical shifts",TRUE
+"Alternative exposure scenario","Alternative mixture matrix dimensions retained",TRUE
+"Alternative exposure scenario","Alternative mixture matrix term order retained",TRUE
+"Alternative exposure scenario","Alternative mixture matrix ZIP3 order retained",TRUE
+"Alternative exposure scenario","Alternative mixture design matrix finite",TRUE
+"Alternative exposure scenario","Observed mixture matrix reproduced by common construction function",TRUE
+"Alternative exposure scenario","Alternative mixture matrix reproduced by common construction function",TRUE
+"Marginal empirical exposure support","Observed marginal bounds finite",TRUE
+"Marginal empirical exposure support","Observed marginal bounds correctly ordered",TRUE
+"Marginal empirical exposure support","Marginal support matrix dimensions correct",TRUE
+"Marginal empirical exposure support","Marginal support indicators complete",TRUE
+"Marginal empirical exposure support","All observed exposure profiles within observed bounds",TRUE
+"Marginal empirical exposure support","Alternative marginal support requires all eight compounds",TRUE
+"Multivariate empirical exposure support","Distinct observed exposure profiles retained",TRUE
+"Multivariate empirical exposure support","Observed nearest-neighbor reference dimensions correct",TRUE
+"Multivariate empirical exposure support","Observed nearest-neighbor distances finite and positive",TRUE
+"Multivariate empirical exposure support","Primary support threshold finite and positive",TRUE
+"Multivariate empirical exposure support","Restrictive support threshold finite and positive",TRUE
+"Multivariate empirical exposure support","Restrictive threshold no greater than primary threshold",TRUE
+"Multivariate empirical exposure support","Alternative nearest-neighbor distance dimension correct",TRUE
+"Multivariate empirical exposure support","Alternative nearest-neighbor distances finite and nonnegative",TRUE
+"Multivariate empirical exposure support","Alternative nearest distances no greater than distance to original profile",TRUE
+"Multivariate empirical exposure support","Primary multivariate support indicators complete",TRUE
+"Multivariate empirical exposure support","Restrictive multivariate support indicators complete",TRUE
+"Multivariate empirical exposure support","Restrictive multivariate support nested within primary support",TRUE
+"Combined empirical exposure support","Combined support reference contains all analytical ZIP3 areas",TRUE
+"Combined empirical exposure support","Combined support ZIP3 identifiers aligned",TRUE
+"Combined empirical exposure support","Primary combined support requires marginal and multivariate support",TRUE
+"Combined empirical exposure support","Restrictive combined support requires marginal and multivariate support",TRUE
+"Combined empirical exposure support","Restrictive combined support nested within primary support",TRUE
+"Combined empirical exposure support","Primary support includes eligible exposure profiles",TRUE
+"Combined empirical exposure support","Restrictive support includes eligible exposure profiles",TRUE
+"Combined empirical exposure support","Participant primary support dimension correct",TRUE
+"Combined empirical exposure support","Participant restrictive support dimension correct",TRUE
+"Combined empirical exposure support","Participant support indicators complete",TRUE
+"Combined empirical exposure support","Participant primary support reproduces ZIP3-weighted count",TRUE
+"Combined empirical exposure support","Participant restrictive support reproduces ZIP3-weighted count",TRUE
+"Combined empirical exposure support","Participant restrictive support nested within primary support",TRUE
+"Disease-specific standardization populations","All 19 disease-specific intervention populations constructed",TRUE
+"Disease-specific standardization populations","Primary and complete-case estimation populations unchanged",TRUE
+"Disease-specific standardization populations","Primary standardization populations correctly constructed",TRUE
+"Disease-specific standardization populations","Restrictive standardization populations correctly constructed and nested",TRUE
+"Disease-specific standardization populations","Complete-case standardization populations correctly constructed and nested",TRUE
+"Disease-specific standardization populations","All standardization participants have eligible disease outcomes",TRUE
+"Disease-specific standardization populations","All standardization population indices unique",TRUE
+"Disease-specific standardization populations","Primary standardization populations nonempty",TRUE
+"Disease-specific standardization populations","Restrictive standardization populations nonempty",TRUE
+"Disease-specific standardization populations","Complete-case standardization populations nonempty",TRUE
+"Disease-specific standardization populations","All standardization populations contain both outcome categories",TRUE
+"Disease-specific standardization populations","All standardization retention percentages valid",TRUE

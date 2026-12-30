@@ -1,0 +1,8 @@
+"parameter","distribution","location","sd_or_scale","jags_distribution","degrees_of_freedom","lower_truncation","jags_precision"
+"Disease-specific intercept","Normal",0,5,"dnorm",,,0.04
+"Forced adjustment coefficients","Normal",0,2.5,"dnorm",,,0.16
+"Main-effect slab mean","Normal",0,0.5,"dnorm",,,4
+"Higher-order slab mean","Normal",0,0.25,"dnorm",,,16
+"Main-effect slab SD","Half-Cauchy",0,0.5,"dt",1,0,4
+"Higher-order slab SD","Half-Cauchy",0,0.25,"dt",1,0,16
+"ZIP3 random-intercept SD","Half-normal",0,1,"dnorm",,0,1

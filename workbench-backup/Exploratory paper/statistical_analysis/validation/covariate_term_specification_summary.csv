@@ -1,0 +1,8 @@
+"source_variable","n_terms","n_missingness_terms","all_forced_adjustment"
+"age_analytic",4,0,TRUE
+"bmi_analytic",5,1,TRUE
+"census_region_analytic",5,1,TRUE
+"deprivation_analytic",1,0,TRUE
+"education_analytic",8,1,TRUE
+"race_ethnicity_analytic",8,1,TRUE
+"sex_at_birth_analytic",4,1,TRUE

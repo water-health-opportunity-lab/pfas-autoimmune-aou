@@ -1,0 +1,6 @@
+"component","version","file","directory","file_size_mib","md5"
+"configuration","2.0.0","PFAS_AID_statistical_preparation_configuration_v2.0.0.rds","configuration",0.000763893127441406,"9a4069d310c3cc023f9fa5461e2598cf"
+"analytical_inputs","2.0.0","PFAS_AID_statistical_inputs_v2.0.0.rds","analytical_inputs",208.510562896729,"f78152eb75e46d2e9ce7b6ac3028bd9a"
+"input_functions","2.0.0","PFAS_AID_statistical_input_functions_v2.0.0.R","analytical_inputs",0.0183258056640625,"b6cd1573955fec4299bc1b9943a23d2c"
+"scientific_model","2.0.0","PFAS_AID_scientific_model_specification_v2.0.0.rds","models",0.0105686187744141,"f1c62646081a5d526f71239433bd1750"
+"validation","2.0.0","PFAS_AID_statistical_preparation_validation_v2.0.0.rds","validation",0.0076751708984375,"2b434d396608464acb1d297d3f08b721"
