@@ -1,0 +1,17 @@
+"validation","passed"
+"All required descriptive output objects available",TRUE
+"All selected consolidated component validations passed",TRUE
+"Analytical participant population unchanged",TRUE
+"Analytical participant identifiers unique",TRUE
+"Outcome matrix aligned with analytical participants",TRUE
+"All nineteen analytical diseases represented",TRUE
+"All eight PFAS represented",TRUE
+"All assigned PFAS concentrations finite",TRUE
+"All assigned PFAS concentrations positive",TRUE
+"Analytical ZIP3 inventory unchanged",TRUE
+"All analytical participants represented in ZIP3 exposure data",TRUE
+"Overall confirmed AID population unchanged",TRUE
+"Overall no confirmed AID population unchanged",TRUE
+"Outcome matrix contains only valid outcome classifications",TRUE
+"All disease-specific analytical populations represented",TRUE
+"All disease-specific exposure summaries available",TRUE

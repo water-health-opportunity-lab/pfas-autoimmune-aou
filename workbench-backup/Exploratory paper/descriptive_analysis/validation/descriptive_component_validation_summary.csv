@@ -1,0 +1,5 @@
+"component","n_checks","n_passed","all_passed"
+"PFAS correlation structure",19,19,TRUE
+"Geographic exposure characterization",15,15,TRUE
+"PFAS mixture composition",11,11,TRUE
+"PFAS exposure by AID status",26,26,TRUE

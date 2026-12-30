@@ -1,0 +1,12 @@
+"validation","passed"
+"All component-level validation checks passed",TRUE
+"All five geographic summary levels represented",TRUE
+"Both weighting approaches represented",TRUE
+"All three composition classifications represented",TRUE
+"All twelve composition components represented",TRUE
+"All 120 visualization records available",TRUE
+"Visualization records unique",TRUE
+"All thirty composition bars represented",TRUE
+"Expected component count within each bar",TRUE
+"All plotted mean composition groups sum to 100%",TRUE
+"All required composition plot objects available",TRUE

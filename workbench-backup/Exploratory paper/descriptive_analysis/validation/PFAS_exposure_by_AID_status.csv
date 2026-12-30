@@ -1,0 +1,27 @@
+"validation","passed"
+"All analytical participants retained",TRUE
+"Participant ordering aligned with outcome matrix",TRUE
+"Original PFAS concentrations unchanged",TRUE
+"Summed PFAS concentrations unchanged",TRUE
+"Both overall AID status groups represented",TRUE
+"All eighteen overall exposure summary records available",TRUE
+"Overall AID status denominators correct",TRUE
+"Overall exposure means independently reconstructed",TRUE
+"All nineteen analytical diseases represented",TRUE
+"Both disease-specific outcome groups represented",TRUE
+"All thirty-eight disease-status combinations available",TRUE
+"All nine exposures available within each disease-status combination",TRUE
+"All 342 disease-specific exposure summary records available",TRUE
+"Disease-specific exposure summary records unique",TRUE
+"Disease-specific denominators match established populations",TRUE
+"All exposure summary statistics finite",TRUE
+"All exposure summary statistics within valid bounds",TRUE
+"All exposure percentiles correctly ordered",TRUE
+"All 171 disease-specific exposure contrasts available",TRUE
+"All descriptive exposure contrasts finite",TRUE
+"All descriptive contrast directions consistent",TRUE
+"Complete supplementary exposure table available",TRUE
+"Summed PFAS display contains all nineteen diseases",TRUE
+"Heatmap dataset contains all 171 exposure contrasts",TRUE
+"Heatmap disease labels complete",TRUE
+"Disease-specific exposure plot available",TRUE

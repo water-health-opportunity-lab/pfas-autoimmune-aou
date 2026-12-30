@@ -1,0 +1,16 @@
+"validation","passed"
+"All component-level geographic validation checks passed",TRUE
+"All public Census-derived ZIP3 boundaries classified",TRUE
+"All analytical ZIP3 areas geographically represented",TRUE
+"All analytical ZIP3 areas assigned an independent geographic region",TRUE
+"Independent geographic assignments unique",TRUE
+"All analytical participants retained",TRUE
+"Analytical ZIP3-level PFAS concentrations unchanged",TRUE
+"Analytical participant-level PFAS concentrations unchanged",TRUE
+"Participant-level Census region assignments preserved",TRUE
+"All nine regional exposure variables represented",TRUE
+"Regional visualization dataset complete",TRUE
+"Summed PFAS visualization dataset complete",TRUE
+"Individual PFAS visualization dataset complete",TRUE
+"All regional visualization records unique",TRUE
+"All required geographic plot objects available",TRUE

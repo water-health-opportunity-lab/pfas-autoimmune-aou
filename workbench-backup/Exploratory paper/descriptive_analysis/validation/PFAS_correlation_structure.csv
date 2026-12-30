@@ -1,0 +1,20 @@
+"validation","passed"
+"Correlation matrix dimensions",TRUE
+"PFAS correlation matrix ordering",TRUE
+"Finite correlation coefficients",TRUE
+"Correlation matrix symmetry",TRUE
+"Unit correlation matrix diagonals",TRUE
+"Correlation coefficient bounds",TRUE
+"Positive semidefinite correlation matrices",TRUE
+"Participant-weighted Pearson reconstruction",TRUE
+"Pearson standardization invariance",TRUE
+"ZIP3-level Spearman rank reconstruction",TRUE
+"Participant-weighted Spearman reconstruction",TRUE
+"Unique pairwise PFAS combinations",TRUE
+"Chemical-class pair accounting",TRUE
+"Pairwise correlation completeness",TRUE
+"Correlation structure summary dimensions",TRUE
+"Correlation difference summary dimensions",TRUE
+"Strongest correlation summary dimensions",TRUE
+"Chemical-class palette alignment",TRUE
+"Correlation heatmap objects",TRUE

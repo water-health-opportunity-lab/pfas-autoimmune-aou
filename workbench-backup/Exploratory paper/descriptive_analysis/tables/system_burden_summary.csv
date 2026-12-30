@@ -1,0 +1,6 @@
+"disease_system","n_constituent_diseases","n_confirmed_disease_memberships","n_confirmed_participants","n_total_population","n_any_confirmed_aid","confirmed_burden_pct","confirmed_aid_representation_pct"
+"Rheumatologic and systemic",7,19148,16361,427370,43219,3.82829866392119,37.8560355399246
+"Endocrine",4,12321,11770,427370,43219,2.75405386433301,27.2333927207941
+"Gastrointestinal and hepatobiliary",4,8373,8209,427370,43219,1.92081802653438,18.9939609893797
+"Neurologic",2,3875,3857,427370,43219,0.902496665652713,8.92431569448622
+"Dermatologic",2,8157,8101,427370,43219,1.89554718393898,18.7440708947454

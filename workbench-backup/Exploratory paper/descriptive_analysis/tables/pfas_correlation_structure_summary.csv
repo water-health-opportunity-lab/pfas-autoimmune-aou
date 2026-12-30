@@ -1,0 +1,5 @@
+"correlation_key","correlation_method","weighting","n_pairs","mean_correlation","median_correlation","minimum_correlation","maximum_correlation","n_negative","n_absolute_ge_070","n_absolute_ge_090"
+"pearson_zip3","Pearson","ZIP3-level",28,0.490786294055252,0.486994407043694,0.180507658131111,0.914342023043024,0,2,1
+"pearson_participant","Pearson","Participant-weighted",28,0.626053506214966,0.579244215767148,0.280453042447119,0.964411017102066,0,11,2
+"spearman_zip3","Spearman","ZIP3-level",28,0.608214672775309,0.620450718320832,0.365193416338542,0.932995130178508,0,5,1
+"spearman_participant","Spearman","Participant-weighted",28,0.708945570676838,0.713227985431434,0.528361651763082,0.970027471432964,0,15,1

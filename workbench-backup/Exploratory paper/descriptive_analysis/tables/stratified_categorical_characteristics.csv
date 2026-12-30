@@ -1,0 +1,88 @@
+"population_group","variable","category","n","n_total","pct"
+"overall","sex_at_birth_analytic","Female",262212,427370,61.3547979502539
+"overall","sex_at_birth_analytic","Intersex",83,427370,0.0194211105131385
+"overall","sex_at_birth_analytic","Male",161069,427370,37.6884198703699
+"overall","sex_at_birth_analytic","None of these",130,427370,0.0304186068278073
+"overall","sex_at_birth_analytic","Unavailable",3876,427370,0.906942462035239
+"overall","race_ethnicity_analytic","Asian",13344,427370,3.12235299623277
+"overall","race_ethnicity_analytic","Black or African American",68264,427370,15.9730444345649
+"overall","race_ethnicity_analytic","Hispanic",63695,427370,14.9039473992091
+"overall","race_ethnicity_analytic","Middle Eastern or North African",2428,427370,0.568125979830124
+"overall","race_ethnicity_analytic","More than one population",17962,427370,4.2029155064698
+"overall","race_ethnicity_analytic","Native Hawaiian or Other Pacific Islander",406,427370,0.0949996490160751
+"overall","race_ethnicity_analytic","None of these",4701,427370,1.09998362075017
+"overall","race_ethnicity_analytic","White",248892,427370,58.2380606968201
+"overall","race_ethnicity_analytic","Unavailable",7678,427370,1.79656971710696
+"overall","education_analytic","Never attended school",547,427370,0.127992137960081
+"overall","education_analytic","Grades 1–4",3190,427370,0.746425813697733
+"overall","education_analytic","Grades 5–8",8226,427370,1.92479584435033
+"overall","education_analytic","Grades 9–11",20808,427370,4.86884900671549
+"overall","education_analytic","Grade 12 or GED",73575,427370,17.2157615181225
+"overall","education_analytic","College 1–3 years",110338,427370,25.8179095397431
+"overall","education_analytic","College graduate",102234,427370,23.9216603879542
+"overall","education_analytic","Advanced degree",99178,427370,23.2065891382175
+"overall","education_analytic","Unavailable",9274,427370,2.17001661323911
+"overall","census_region_analytic","Northeast",113850,427370,26.6396799026605
+"overall","census_region_analytic","Midwest",107139,427370,25.0693778224957
+"overall","census_region_analytic","South",80575,427370,18.8536865011582
+"overall","census_region_analytic","West",124151,427370,29.0500035098393
+"overall","census_region_analytic","Outside standard Census regions",1653,427370,0.386784285279734
+"overall","census_region_analytic","Unavailable",2,427370,0.000467978566581651
+"confirmed_aid","sex_at_birth_analytic","Female",30513,43219,70.6008931257086
+"confirmed_aid","sex_at_birth_analytic","Intersex",5,43219,0.0115689858626993
+"confirmed_aid","sex_at_birth_analytic","Male",12269,43219,28.3879775098915
+"confirmed_aid","sex_at_birth_analytic","None of these",11,43219,0.0254517688979384
+"confirmed_aid","sex_at_birth_analytic","Unavailable",421,43219,0.974108609639279
+"confirmed_aid","race_ethnicity_analytic","Asian",950,43219,2.19810731391286
+"confirmed_aid","race_ethnicity_analytic","Black or African American",5230,43219,12.1011592123834
+"confirmed_aid","race_ethnicity_analytic","Hispanic",5146,43219,11.9068002498901
+"confirmed_aid","race_ethnicity_analytic","Middle Eastern or North African",268,43219,0.620097642240681
+"confirmed_aid","race_ethnicity_analytic","More than one population",1699,43219,3.93114139614521
+"confirmed_aid","race_ethnicity_analytic","Native Hawaiian or Other Pacific Islander",25,43219,0.0578449293134964
+"confirmed_aid","race_ethnicity_analytic","None of these",541,43219,1.25176427034406
+"confirmed_aid","race_ethnicity_analytic","White",28547,43219,66.0519678844952
+"confirmed_aid","race_ethnicity_analytic","Unavailable",813,43219,1.8811171012749
+"confirmed_aid","education_analytic","Never attended school",37,43219,0.0856104953839746
+"confirmed_aid","education_analytic","Grades 1–4",193,43219,0.446562854300192
+"confirmed_aid","education_analytic","Grades 5–8",548,43219,1.26796085055184
+"confirmed_aid","education_analytic","Grades 9–11",1423,43219,3.29253337652421
+"confirmed_aid","education_analytic","Grade 12 or GED",6414,43219,14.8406950646706
+"confirmed_aid","education_analytic","College 1–3 years",12270,43219,28.390291307064
+"confirmed_aid","education_analytic","College graduate",11004,43219,25.4610240866286
+"confirmed_aid","education_analytic","Advanced degree",10536,43219,24.3781670098799
+"confirmed_aid","education_analytic","Unavailable",794,43219,1.83715495499665
+"confirmed_aid","census_region_analytic","Northeast",14740,43219,34.1053703232375
+"confirmed_aid","census_region_analytic","Midwest",11428,43219,26.4420740877855
+"confirmed_aid","census_region_analytic","South",5555,43219,12.8531432934589
+"confirmed_aid","census_region_analytic","West",11367,43219,26.3009324602605
+"confirmed_aid","census_region_analytic","Outside standard Census regions",129,43219,0.298479835257641
+"confirmed_aid","census_region_analytic","Unavailable",0,43219,0
+"no_confirmed_aid","sex_at_birth_analytic","Female",231699,384151,60.3145638043374
+"no_confirmed_aid","sex_at_birth_analytic","Intersex",78,384151,0.0203045156722226
+"no_confirmed_aid","sex_at_birth_analytic","Male",148800,384151,38.734768359317
+"no_confirmed_aid","sex_at_birth_analytic","None of these",119,384151,0.030977402115314
+"no_confirmed_aid","sex_at_birth_analytic","Unavailable",3455,384151,0.899385918558067
+"no_confirmed_aid","race_ethnicity_analytic","Asian",12394,384151,3.22633547745548
+"no_confirmed_aid","race_ethnicity_analytic","Black or African American",63034,384151,16.4086518061908
+"no_confirmed_aid","race_ethnicity_analytic","Hispanic",58549,384151,15.241142155038
+"no_confirmed_aid","race_ethnicity_analytic","Middle Eastern or North African",2160,384151,0.562278895538473
+"no_confirmed_aid","race_ethnicity_analytic","More than one population",16263,384151,4.23349151765842
+"no_confirmed_aid","race_ethnicity_analytic","Native Hawaiian or Other Pacific Islander",381,384151,0.0991797496297029
+"no_confirmed_aid","race_ethnicity_analytic","None of these",4160,384151,1.08290750251854
+"no_confirmed_aid","race_ethnicity_analytic","White",220345,384151,57.3589552025115
+"no_confirmed_aid","race_ethnicity_analytic","Unavailable",6865,384151,1.78705769345908
+"no_confirmed_aid","education_analytic","Never attended school",510,384151,0.132760294779917
+"no_confirmed_aid","education_analytic","Grades 1–4",2997,384151,0.780161967559632
+"no_confirmed_aid","education_analytic","Grades 5–8",7678,384151,1.99869322219648
+"no_confirmed_aid","education_analytic","Grades 9–11",19385,384151,5.04619277315431
+"no_confirmed_aid","education_analytic","Grade 12 or GED",67161,384151,17.4829689366942
+"no_confirmed_aid","education_analytic","College 1–3 years",98068,384151,25.5285031146606
+"no_confirmed_aid","education_analytic","College graduate",91230,384151,23.7484739073958
+"no_confirmed_aid","education_analytic","Advanced degree",88642,384151,23.0747804899636
+"no_confirmed_aid","education_analytic","Unavailable",8480,384151,2.20746529359549
+"no_confirmed_aid","census_region_analytic","Northeast",99110,384151,25.7997506188973
+"no_confirmed_aid","census_region_analytic","Midwest",95711,384151,24.9149423013346
+"no_confirmed_aid","census_region_analytic","South",75020,384151,19.5287790478223
+"no_confirmed_aid","census_region_analytic","West",112784,384151,29.35928840482
+"no_confirmed_aid","census_region_analytic","Outside standard Census regions",1524,384151,0.396718998518812
+"no_confirmed_aid","census_region_analytic","Unavailable",2,384151,0.000520628606980068
