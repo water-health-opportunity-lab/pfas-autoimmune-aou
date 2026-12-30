@@ -1,0 +1,101 @@
+
+model {
+
+  #participant-level outcome likelihood
+
+  for (i in 1:N) {
+
+    Y[i] ~ dbern(p[i])
+
+    logit(p[i]) <- alpha +
+      zip3_contribution[zip3_index[i]] +
+      inprod(C[i, 1:Q], gamma[1:Q])
+  }
+
+  #ZIP3-level mixture contribution and random intercepts
+
+  for (j in 1:J) {
+
+    u[j] ~ dnorm(0, zip3_precision)
+
+    mixture_contribution[j] <-
+      inprod(M[j, 1:K], beta[1:K])
+
+    zip3_contribution[j] <-
+      mixture_contribution[j] + u[j]
+  }
+
+  #hierarchical spike-and-slab exposure coefficients
+
+  for (m in 1:K) {
+
+    inclusion[m] ~ dbern(
+      pi[prior_group[m]]
+    )
+
+    beta_slab[m] ~ dnorm(
+      slab_mean[prior_group[m]],
+      slab_precision[prior_group[m]]
+    )
+
+    beta[m] <-
+      inclusion[m] * beta_slab[m]
+  }
+
+  #group-specific hierarchical exposure priors
+
+  for (g in 1:G) {
+
+    pi[g] ~ dbeta(
+      inclusion_alpha[g],
+      inclusion_beta[g]
+    )
+
+    slab_mean[g] ~ dnorm(
+      slab_mean_location[g],
+      slab_mean_prior_precision[g]
+    )
+
+    slab_sd[g] ~ dt(
+      0,
+      slab_sd_prior_precision[g],
+      1
+    ) T(0,)
+
+    slab_precision[g] <-
+      pow(slab_sd[g], -2)
+  }
+
+  #disease-specific intercept
+
+  alpha ~ dnorm(
+    intercept_prior_mean,
+    intercept_prior_precision
+  )
+
+  #forced adjustment coefficients
+
+  for (q in 1:Q) {
+
+    gamma[q] ~ dnorm(
+      covariate_prior_mean,
+      covariate_prior_precision
+    )
+  }
+
+  #ZIP3 random-intercept standard deviation
+
+  sigma_zip3 ~ dnorm(
+    zip3_sd_prior_location,
+    zip3_sd_prior_precision
+  ) T(0,)
+
+  zip3_precision <-
+    pow(sigma_zip3, -2)
+
+  #posterior mixture model size
+
+  model_size <- sum(inclusion[1:K])
+
+}
+
